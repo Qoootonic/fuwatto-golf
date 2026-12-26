@@ -1,0 +1,283 @@
+// 服・靴・帽子・手袋。どれも素体の SDF を膨らませて作るので体に必ず沿う。
+// zone: [差し色Aの境界距離, 差し色Bの境界距離]（負=内側）
+import { capsule, ellipsoid, box, sphere, loft, smin, smax, ss, clamp, len, mix, add, sub, norm, cross, pchip } from './sdf.mjs';
+import { gradient } from './mesher.mjs';
+
+const FAR = 0.05;
+export function makeGarments(b) {
+  const { F, J, S, cy, hz } = b, A = Math.abs;
+  const yB = F ? 0.985 : 1.045;               // ベルトの高さ
+  const cut = F ? (z) => 1.311 - 0.36 * z : (z) => 1.427 - 0.38 * z; // 襟ぐりの平面
+  const cutX = (x, z) => cut(z) + ss(F ? 0.052 : 0.068, F ? 0.1 : 0.125, Math.abs(x)) * 0.07; // 肩は切らない
+  // 袖ぐり: 腕の付け根を抜く（正=布の外）
+  const hole = (x, y, z, grow = 0.012, t0 = -0.004) => -Math.max(b.arm(x, y, z, grow), t0 - b.armT(x, y, z));
+  const sx = F ? 1 : 1.18, footK = F ? 1 : 1.17;
+  const TX = [-0.72, -0.72], bounds = { min: [-0.62, 0.8, -0.24], max: [0.62, cy + 0.06, 0.24] };
+  const ang = (x, z) => Math.atan2(x, z);
+
+  // 上半身の布。off(y) と しわ
+  const wrinkle = (x, y, z, amp) => {
+    const a = A(x), th = ang(x, z), w = ss(yB + 0.13, yB + 0.02, y);
+    const pit = Math.exp(-((a - (F ? 0.115 : 0.15)) ** 2 + (y - (F ? 1.2 : 1.3)) ** 2) / 0.004);
+    return amp * (w * (0.55 * Math.sin(th * 17 + Math.sin(y * 34) * 1.3) + 0.45 * Math.sin(th * 9 - y * 60)) + pit * 0.9 * Math.sin((y * 0.8 + a) * 150));
+  };
+  const armWr = (x, y, z, t, amp) => { const e = S.arm[0]; return amp * Math.exp(-(((t - e) / 0.07) ** 2)) * Math.sin(t * 190 + z * 60) + amp * 0.8 * ss(e + 0.1, b.armLen, t) * Math.sin(t * 230 - z * 50); };
+
+  function top({ off, ease = 0.012, tS, sOff, neck = 0, hem = yB - 0.05, wr = 0.0014, blouse = true, extra, rib = 0.017, cuff = 0.0055, hollow = true, k = 0.032 }) {
+    const o = (y) => off + ease * (blouse ? ss(yB + 0.17, yB + 0.05, y) * ss(yB - 0.012, yB + 0.032, y) : ss(yB + 0.2, yB, y) * 0.7) + (blouse ? 0 : 0);
+    const under = (y) => 0.0065 + 0.0055 + 0.0125 * ss(yB + 0.17, yB + 0.05, y); // 中に着る服より必ず外側
+    const oo = blouse ? o : (y) => Math.max(o(y), under(y));
+    return (x, y, z) => {
+      let d = b.upper(x, y, z, oo(y)) - (wr ? wrinkle(x, y, z, wr) : 0);
+      if (tS > 0) {
+        const t = b.armT(x, y, z);
+        if (t > -0.12) {
+          let q = b.arm(x, y, z, sOff(t)) + (wr ? armWr(x, y, z, t, wr * 0.9) : 0);
+          q = smax(q, t - tS, 0.004);
+          d = smin(d, q, k);
+          if (hollow && t > tS - 0.04) d = smax(d, -Math.max(b.arm(x, y, z, sOff(t) - cuff), tS - 0.03 - t), 0.0015);
+        }
+      } else if (tS < 0) { // ノースリーブ
+        d = smax(d, hole(x, y, z, -tS * 0.01, off > 0.01 ? -0.012 : -0.006), 0.004);
+      }
+      d = smax(d, y - cutX(x, z) - neck, 0.004);
+      d = smax(d, hem - y, 0.003);
+      return extra ? extra(d, x, y, z) : d;
+    };
+  }
+  const uvTop = (x, y, z, r) => {
+    const t = b.armT(x, y, z), arm = t > 0.012 && b.arm(x, y, z) < b.upper(x, y, z) + 0.004;
+    const reg = r ?? (arm ? (x > 0 ? 1 : 2) : 0);
+    if (!reg) return [(ang(x, z + 0.01) / (2 * Math.PI)) * 0.8, y, 0, 0.8];
+    const up = (x * (reg === 1 ? 1 : -1) - J.leftUpperArm[0]) * b.armUp[0] + (y - J.leftUpperArm[1]) * b.armUp[1];
+    return [(Math.atan2(z - J.leftUpperArm[2], up) / (2 * Math.PI)) * 0.24, 1.2 - t, reg, 0.24];
+  };
+  const placketB = (y0, y1, w) => (x, y, z) => (z < 0 ? FAR : Math.max(A(x) - w, y0 - y, y - y1));
+  const surfZ = (f, x, y) => { let lo = 0.02, hi = 0.2; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; f(x, y, m) < 0 ? (lo = m) : (hi = m); } return lo; };
+
+  // 折り襟（帯をめくり返した形）。shirt は貫通防止に使う
+  function collar(shirt, { stand = F ? 0.024 : 0.03, fall = F ? 0.034 : 0.042, gap = 0.26, point = F ? 0.026 : 0.03, r0 = 0.007 } = {}) {
+    const nu = 72, prof = 13, P = [], uv = [], idx = [], base = (x, y, z) => Math.min(b.upper(x, y, z, 0.0065), b.arm(x, y, z, 0.0085));
+    for (let i = 0; i <= nu; i++) {
+      const s = i / nu, th = gap + s * (2 * Math.PI - 2 * gap), f = Math.pow(A(Math.cos(th / 2)), 3.2), open = Math.pow(A(Math.cos(th / 2)), 14);
+      const sn = Math.sin(th), cs = Math.cos(th);
+      const at = (off, dy) => { // 首の楕円から off 離れた点
+        const cz = J.neck[2]; let lo = 0.02, hi = 0.12; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2, z = cz + m * cs; b.upper(m * sn, cut(z) + dy, z, 0) < off ? (lo = m) : (hi = m); }
+        const z = cz + lo * cs; return [lo * sn, cut(z) + dy, z];
+      };
+      const col = [];
+      for (let j = 0; j < prof; j++) {
+        const t = j / (prof - 1); let p;
+        if (t < 0.36) { const q = t / 0.36; p = at(r0 + 0.002 + 0.002 * q, -0.012 + (stand * (1 - 0.3 * f) + 0.012) * q); }
+        else {
+          const q = (t - 0.36) / 0.64, L = fall + point * f, sd = stand * (1 - 0.3 * f);
+          p = at(r0 + 0.004, sd); const w = 0.0055 * Math.sin(Math.min(q * 4, 1) * Math.PI * 0.5) + 0.019 * q;
+          p[0] += sn * w + Math.sign(sn) * f * 0.012 * q; p[2] += cs * w; p[1] += 0.003 * Math.sin(Math.min(q * 5, 1) * Math.PI) - L * q;
+          for (let k = 0; k < 30; k++) { const d = base(...p), lim = 0.0034 + 0.0085 * ss(0, 0.45, q); if (d > lim) break; p = add(p, gradient(base, ...p, 0.006), Math.max(0.0006, (lim - d) * 0.8)); }
+        }
+        col.push(p);
+      }
+      col.forEach((p, j) => { P.push(...p); uv.push(s * 0.4, 1.2 + j * 0.006); });
+      if (i) for (let j = 0; j < prof - 1; j++) { const a = (i - 1) * prof + j, c = i * prof + j; idx.push(a, c + 1, c, a, a + 1, c + 1); }
+    }
+    for (let it = 0; it < 6; it++) { const Q = P.slice(); for (let i = 1; i < nu; i++) for (let j = 5; j < prof; j++) for (let e = 0; e < 3; e++) { const a = (i * prof + j) * 3 + e; P[a] = Q[a] * 0.5 + (Q[a - prof * 3] + Q[a + prof * 3]) * 0.25; } } // 横方向にならす
+    return thicken(P, idx, uv, 0.0024);
+  }
+  // 立ち襟
+  function standCollar(h, { off = 0.007, flare = 0.004, solid = false } = {}) {
+    return (x, y, z) => {
+      const c = y - cut(z), o = off + flare * ss(0, h, c);
+      const d = b.upper(x, y, z, o); return smax(solid ? d : smax(d, -(d + 0.0062), 0.002), Math.max(c - h, -0.02 - c), 0.0035);
+    };
+  }
+
+  // ズボン
+  function pants({ hem, off, hemOff, belt = true, cuff = 0, wr = 0.0013 }) {
+    const lo = (y) => mix(hemOff, off, ss(hem, Math.min(hem + 0.42, b.crotch), y));
+    const gusset = ellipsoid([0, b.crotch + 0.012, -0.01], [0.04, 0.034, 0.08]);
+    const f = (x, y, z) => {
+      const th = ang(A(x) - 0.08, z);
+      const w = wr * (ss(b.crotch - 0.12, b.crotch - 0.01, y) * Math.sin(y * 120 + A(x) * 90) * ss(0.13, 0.03, A(x)) + (hem < 0.4 ? Math.exp(-(((y - J.leftLowerLeg[1]) / 0.07) ** 2)) * Math.sin(y * 150 + th * 2) + 1.6 * ss(0.3, 0.1, y) * Math.sin(y * 170 + th * 1.5) : 0));
+      let d = smin(b.torso(x, y, z, off + 0.0015), b.leg(x, y, z, lo(y)) - w, 0.03);
+      if (y < b.crotch) d = smax(d, 0.0016 - A(x), 0.004);
+      d = smin(d, gusset(x, y, z), 0.04); // 股の当て布（脚の間に穴を開けない）
+      d = smax(d, hem - y, 0.004);
+      const inner = b.leg(x, y, z, lo(y) - 0.0058);
+      if (y < hem + 0.05) d = smax(d, -Math.max(inner, y - hem - 0.035), 0.0015);
+      if (cuff) d = Math.min(d, Math.max(b.leg(x, y, z, lo(y) + 0.003), -b.leg(x, y, z, lo(y) - 0.003), y - hem - cuff, hem - y));
+      const wb = Math.max(yB - 0.032 - y, y - yB - 0.002);
+      if (belt) d = smin(smax(d, y - yB, 0.003), smax(b.torso(x, y, z, off + 0.005), wb, 0.003), 0.002);
+      else d = smax(d, y - yB, 0.003);
+      return d;
+    };
+    return f;
+  }
+  const uvLeg = (x, y, z, r) => {
+    const reg = r ?? (y > b.crotch ? 0 : x > 0 ? 1 : 2);
+    if (!reg) return [(ang(x, z) / (2 * Math.PI)) * 0.8, y, 0, 0.8];
+    return [(Math.atan2(x - (reg === 1 ? 1 : -1) * 0.08, z) / (2 * Math.PI)) * 0.4, y, reg, 0.4];
+  };
+  const beltZ = (x, y) => Math.max(yB - 0.0315 - y, y - yB - 0.01);
+  const legBounds = (hem) => ({ min: [-0.24, hem - 0.01, -0.2], max: [0.24, yB + 0.02, 0.2] });
+
+  const P = [];
+  const polo = top({ off: 0.0065, tS: F ? 0.118 : 0.15, sOff: (t) => 0.0075 + (F ? 0.0095 : 0.011) * ss(0, 0.12, t), extra: (d, x, y, z) => {
+    const p = placketB(cut(0.05) - (F ? 0.1 : 0.12), 9, 0.0125)(x, y, z);
+    return d - 0.0016 * ss(0.0012, -0.0012, p);
+  } });
+  const btnY = [0.03, 0.058, 0.086].map((d) => cut(0.05) - d * (F ? 1 : 1.12));
+  const withButtons = (f) => { const c = btnY.map((y) => ellipsoid([0, y, surfZ(f, 0, y) + 0.0006], [0.0042, 0.0042, 0.0016])); return (x, y, z) => { let d = f(x, y, z); if (A(x) < 0.03 && z > 0) for (const q of c) d = Math.min(d, q(x, y, z)); return d; }; };
+  const btnZone = (x, y, z) => (z < 0 ? FAR : Math.min(...btnY.map((q) => len(x, y - q) - 0.0046)));
+  const poloB = withButtons(polo), tS0 = F ? 0.118 : 0.15;
+  P.push({ name: 'top_polo', f: poloB, cover: polo, bounds, uv: uvTop, zone: (x, y, z) => { const t = b.armT(x, y, z); return [Math.max(tS0 - 0.016 - t, b.arm(x, y, z) - 0.04), btnZone(x, y, z)]; }, sub: [{ name: 'top_polo__collar', mesh: () => collar(polo) }] });
+  const slv = withButtons(top({ off: 0.006, tS: -1, extra: (d, x, y, z) => d - 0.0016 * ss(0.0012, -0.0012, placketB(cut(0.05) - (F ? 0.1 : 0.12), 9, 0.0125)(x, y, z)) }));
+  P.push({ name: 'top_sleeveless', f: slv, bounds, uv: (x, y, z) => uvTop(x, y, z, 0), zone: (x, y, z) => { return [-(hole(x, y, z, 0.01, -0.006) + 0.009), btnZone(x, y, z)]; }, sub: [{ name: 'top_sleeveless__collar', mesh: () => collar(slv) }] });
+  const tL = b.armLen - 0.012;
+  const mockCol = standCollar(F ? 0.036 : 0.042, { off: 0.0042, flare: 0.0008, solid: true });
+  const mock0 = top({ off: 0.0045, ease: 0.008, tS: tL, sOff: (t) => 0.0045 + 0.002 * ss(0.05, 0.3, t), wr: 0.0011, hollow: false });
+  P.push({ name: 'top_mock', f: (x, y, z) => smin(mock0(x, y, z), mockCol(x, y, z), 0.006), cover: mock0, bounds, uv: uvTop, zone: (x, y, z) => {
+    const t = b.armT(x, y, z), up = (A(x) - J.leftUpperArm[0]) * b.armUp[0] + (y - J.leftUpperArm[1]) * b.armUp[1];
+    // 肩から袖へ流れる 2 本線
+    const s = t > 0.0 && b.arm(x, y, z) < 0.02 && up > 0 ? A(A(z - J.leftUpperArm[2]) - 0.0075) - 0.0035 : FAR;
+    return [Math.max(s, -0.0 + (t - tL + 0.02)), Math.min(0.006 - (y - cutX(x, z)), Math.max(tL - 0.022 - t, b.arm(x, y, z) - 0.03))];
+  } });
+
+  // ── アウター ──
+  const vneck = (x, y, z) => (z > -0.03 ? (y - (cut(0.05) - (F ? 0.125 : 0.145))) * 0.44 - A(x) * 1.0 : -FAR); // 正=V の内側
+  const yVest = yB - 0.045;
+  const vest0 = top({ off: 0.0135, ease: 0.006, tS: -1, hem: yVest, blouse: false, wr: 0.001 });
+  const vestEdge = (x, y, z) => Math.max(vneck(x, y, z) * 0.85, y - cutX(x, z) + 0.012);
+  const vest = (x, y, z) => { const e = vestEdge(x, y, z); return smax(vest0(x, y, z), e, 0.004) - 0.0012 * ss(-0.013, -0.011, Math.max(e, yVest - y - 0.012 + 0.0)); };
+  P.push({ name: 'outer_vest', f: vest, bounds, uv: (x, y, z) => uvTop(x, y, z, 0), shell: [vest0, 0.0065], zone: (x, y, z) => { const e = hole(x, y, z, 0.01, -0.012), m = Math.max(vestEdge(x, y, z), e, yVest - y - 0.012); return [-(m + 0.012), A(m + 0.0075) - 0.0016]; } });
+
+  const yBl = yB - 0.07, bOff = 0.0165;
+  const bl0 = top({ off: bOff, ease: 0.016, tS: tL, sOff: (t) => 0.0175 + 0.008 * Math.sin(clamp(t / tL, 0, 1) * Math.PI) - 0.0035 * ss(tL - 0.05, tL - 0.015, t), hem: yBl, blouse: false, wr: 0.0024, cuff: 0.0068 });
+  const blCol = standCollar(F ? 0.034 : 0.04, { off: 0.0145, flare: 0.007 });
+  const zipX = (x, y, z) => (z > 0 && y > cut(0.05) - 0.17 ? A(x) : FAR);
+  const ribBl = (x, y, z) => { const t = b.armT(x, y, z); return Math.min(y - yBl - 0.03, Math.max(tL - 0.03 - t, b.arm(x, y, z) - 0.05)); };
+  P.push({ name: 'outer_blouson', f: (x, y, z) => { let d = smin(bl0(x, y, z), blCol(x, y, z), 0.008); d += 0.0014 * ss(0.0035, 0.0015, zipX(x, y, z)); const r = ribBl(x, y, z); return d + 0.004 * ss(0.003, -0.003, r) * (y < yBl + 0.04 ? 1 : 0); }, cover: bl0, shell: [bl0, 0.0092], res: 0.0024, bounds, uv: uvTop, zone: (x, y, z) => {
+    const t = b.armT(x, y, z), yoke = Math.max(cut(z) - (F ? 0.092 : 0.11) - A(x) * 0.12 - y, 0);
+    const up = Math.min(-(y - (cut(0) - (F ? 0.085 : 0.1) - A(x) * 0.25)), FAR);
+    const arm = t > 0.0 && b.arm(x, y, z) < b.upper(x, y, z) + 0.004, u2 = arm ? Math.max(t - 0.075, up) : up; // 肩の切り替え
+    return [u2, Math.min(zipX(x, y, z) - 0.0028, ribBl(x, y, z), A(u2) - 0.0022)];
+  } });
+
+  const yCd = yB - 0.085;
+  const cd0 = top({ off: 0.0145, ease: 0.012, tS: tL - 0.02, sOff: (t) => (F ? 0.0215 : 0.0235) - 0.007 * ss(0.13, 0.24, t), hem: yCd, blouse: false, wr: 0.0016, cuff: 0.0058 });
+  const front = (x, y, z) => (z > -0.02 ? 0.036 * sx + Math.max(0, (y - 1.13 * (F ? 1 : 1.085)) * 0.18) - 0.03 * ss(0.05, 0.2, yCd + 0.12 - y) * 0 - A(x) : -FAR); // 正=開き
+  const cdE = (x, y, z) => Math.max(front(x, y, z), y - cutX(x, z) + 0.004);
+  P.push({ name: 'outer_cardigan', f: (x, y, z) => smax(cd0(x, y, z), cdE(x, y, z), 0.004) - 0.0014 * ss(-0.02, -0.017, cdE(x, y, z)), bounds, shell: [cd0, 0.0065], uv: uvTop, zone: (x, y, z) => { const t = b.armT(x, y, z); return [Math.min(-(cdE(x, y, z) + 0.019), y - yCd - 0.02, Math.max(tL - 0.045 - t, b.arm(x, y, z) - 0.05)), FAR]; } });
+
+  // ── ボトムス ──
+  const side = (x, y, z) => { const cx = y > b.crotch ? 0 : 0.08; return A(x) > cx ? A(z - (y > b.crotch ? -0.01 : b.legAt(y)[3])) : FAR; };
+  const pocket = (x, y, z) => (z > -0.02 && A(x) > 0.05 ? A((A(x) - (F ? 0.1 : 0.108)) * 0.8 + (y - (yB - 0.07)) * 0.45) - 0.0011 + (y < yB - 0.115 || y > yB - 0.034 ? 0.02 : 0) : FAR);
+  const pt = pants({ hem: F ? 0.1 : 0.098, off: 0.0055, hemOff: F ? 0.017 : 0.021 });
+  P.push({ name: 'bottom_pants', f: pt, bounds: legBounds(0.09), uv: uvLeg, zone: (x, y, z) => [Math.max(Math.min(pocket(x, y, z), side(x, y, z) - 0.006), y - yB + 0.033), beltZ(x, y)] });
+  const shH = F ? 0.69 : 0.545;
+  const st = pants({ hem: shH, off: 0.0065, hemOff: F ? 0.016 : 0.02, cuff: 0.022 });
+  P.push({ name: 'bottom_shorts', f: st, bounds: legBounds(shH), uv: uvLeg, zone: (x, y, z) => [Math.min(pocket(x, y, z), y - shH - 0.021), beltZ(x, y)] });
+  if (!F) {
+    const jg = pants({ hem: 0.2, off: 0.008, hemOff: 0.012, cuff: 0, wr: 0.002 });
+    P.push({ name: 'bottom_cropped', f: jg, bounds: legBounds(0.19), uv: uvLeg, zone: (x, y, z) => [Math.min(y - 0.2 - 0.03, side(x, y, z) - 0.011, pocket(x, y, z)), beltZ(x, y)] });
+  } else {
+    // プリーツスカート（パラメトリック）
+    const skirt = (hem, flare, pleats, amp) => {
+      const nu = pleats * 10, nv = 22, V = [], uv = [], idx = [], zone = [];
+      const prof = pchip([hem, hem + 0.1, 0.84, 0.9, 0.95, yB], [1, 0.62, 0.2, 0.05, 0.0, 0]);
+      for (let j = 0; j <= nv; j++) { const y = yB - (yB - hem) * (j / nv) + (j === 0 ? 0.001 : 0); const w = prof(y), [ru, rw, , cw] = b.torsoAt(Math.max(y, 0.885));
+        for (let i = 0; i <= nu; i++) {
+          const u = i / nu, th = u * 2 * Math.PI + Math.PI, ph = (u * pleats) % 1, saw = ph < 0.72 ? ph / 0.72 : 1 - (ph - 0.72) / 0.28;
+          const am = amp * ss(yB - 0.035, yB - 0.14, y), band = y > yB - 0.033 ? 0.002 : 0;
+          const wave = 0.006 * w * Math.sin(th * 5 + 1);
+          const r = 0.0095 + band + (y < yB - 0.05 ? 0.004 : 0) + flare * w + am * (saw - 0.35) * (0.4 + 0.6 * w) + wave;
+          const gl = Math.max(0, -Math.cos(th)) * 0.016 * Math.exp(-(((y - 0.885) / 0.07) ** 2));
+          V.push((ru + r) * Math.sin(th), y - 0.004 * w * Math.cos(th * 4), cw + (rw + r * 0.92 + gl) * Math.cos(th)); uv.push(u * 0.8, y); zone.push([y - hem - 0.018 > 0 ? A(y - hem - 0.026) < 0.0 ? -1 : Math.min(FAR, y - hem - 0.018) : y - hem - 0.018, beltZ(0, y)]);
+          if (i && j) { const a = (j - 1) * (nu + 1) + i - 1, c = j * (nu + 1) + i - 1; idx.push(a, c, c + 1, a, c + 1, a + 1); }
+        } }
+      return { position: V, uv, index: idx, zone, normal: normals(V, idx, (p) => { const k2 = p.map((q) => Math.round(q * 2e4)).join(); return k2; }) };
+    };
+    P.push({ name: 'bottom_skirt', mesh: () => skirt(0.655, 0.07, 22, 0.014), cover: (x, y, z) => Math.max(b.torso(x, y, z, 0.007), y - yB), w: { skirt: true, noArm: true } });
+    P.push({ name: 'bottom_flare', mesh: () => skirt(0.665, 0.088, 9, 0.02), cover: (x, y, z) => Math.max(b.torso(x, y, z, 0.007), y - yB), w: { skirt: true, noArm: true } });
+  }
+  const bz = b.torsoAt(yB - 0.016), bzf = bz[3] + bz[1] + 0.0105;
+  P.push({ name: 'buckle', f: (() => { const o = box([0, yB - 0.0155, bzf + 0.001], [0.021, 0.0155, 0.0028], 0.0025), i = box([0, yB - 0.0155, bzf + 0.003], [0.0145, 0.0095, 0.006], 0.002), p = capsule([-0.003, yB - 0.0155, bzf + 0.003], [0.019, yB - 0.0155, bzf + 0.0035], 0.0016); return (x, y, z) => Math.min(smax(o(x, y, z), -i(x, y, z), 0.001), p(x, y, z)); })(), bounds: { min: [-0.03, yB - 0.04, bzf - 0.01], max: [0.03, yB + 0.01, bzf + 0.02] }, res: 0.0009, error: 0.00015, w: { noArm: true, noLeg: true } });
+
+  // ── 靴下 ──
+  for (const [n, h, st2] of [['short', 0.155, 0], ['crew', 0.235, 1], ['high', F ? 0.435 : 0.46, 1]]) {
+    const so = (x, y, z) => { let d = Math.min(b.leg(x, y, z, 0.0026), b.foot(x, y, z) - 0.002); const r = h * footK2(h) - y; d = Math.max(d, -r); return d - 0.0008 * ss(0.022, 0.018, r); };
+    P.push({ name: 'socks_' + n, f: so, bounds: { min: [-0.17, 0.05, -0.12], max: [0.17, 0.5, 0.06] }, keep: (x, y) => y > 0.056, zone: (x, y) => { const r = h * footK2(h) - y; return [st2 ? A(r - 0.034) - 0.0045 : FAR, r - 0.02]; } });
+  }
+  function footK2(h) { return F || h > 0.4 ? 1 : 1.1; }
+
+  // ── 靴 ──
+  const an = J.leftFoot, tz = (t) => an[2] + 0.022 + t * footK, k = footK;
+  const outline = loft({ o: [0, 0, 0], axis: [0, 0, 1], u: [1, 0, 0], w: [0, 1, 0], n: 2.7, slices: [[-0.074, 0.007, 0.02], [-0.066, 0.022, 0.031], [-0.045, 0.031, 0.039], [-0.015, 0.0325, 0.0395], [0.02, 0.0335, 0.036], [0.055, 0.0385, 0.029], [0.09, 0.0425, 0.0235], [0.12, 0.0405, 0.0205], [0.142, 0.031, 0.0165], [0.156, 0.013, 0.0095]].map(([t, u, w], i) => [tz(t), u * k, w * k, [0.07, 0.07, 0.0705, 0.071, 0.0725, 0.0765, 0.0795, 0.079, 0.077, 0.075][i] - 0.07 + an[0], (0.014 + w * 0.96) * k]) });
+  const shoe = ({ shaft = 0, sole = 0.02, chunky = 0.004, lace = 4 }) => {
+    const topY = 0.082 * k;
+    const lc = Array.from({ length: lace }, (_, i) => { const q = i / (lace - 1), z = tz(0.022 + q * 0.043), y = (0.081 - q * 0.0175) * k; return [y, z]; });
+    return (x0, y, z) => {
+      const x = A(x0); let d = outline(x, y, z, 0);
+      const heel = tz(-0.03);
+      if (shaft) d = smin(d, Math.max(b.leg(x, y, z, 0.013 + 0.004 * ss(topY, shaft, y)), y - shaft, 0.05 - y), 0.02);
+      // 履き口
+      const mouth = shaft || topY + 0.012 * ss(0.0, -0.04, z - an[2]) * k - 0.004;
+      d = smax(d, y - mouth, 0.006);
+      d = smax(d, -Math.max(b.leg(x, y, z, shaft ? 0.0085 : 0.0065), mouth - 0.022 - y), 0.004);
+      // べろ
+      const tg = ellipsoid([an[0], topY + 0.004, tz(0.02)], [0.02 * k, 0.026 * k, 0.0065 * k])(x, y + (z - tz(0.02)) * 0.4, z);
+      if (!shaft) d = smin(d, tg, 0.006);
+      // 底
+      const o2 = outline(x, 0.03 * k, z, chunky); let sl = Math.max(o2, -y, y - sole * k);
+      sl = smax(o2, Math.max(-y, y - sole * k), 0.005);
+      d = smax(d, 0.004 - y, 0.004); d = Math.min(d, sl);
+      if (z > tz(0.0) && z < tz(0.09)) for (const [ly, lz] of lc) {
+        const q = capsule([an[0] - 0.0125 * k, ly + 0.0005, lz], [an[0] + 0.0165 * k, ly + 0.0005, lz], 0.0021);
+        d = Math.min(d, smin(q(x, y, z), q(x, y, z), 0.001));
+      }
+      return d;
+    };
+  };
+  const lz = (x0, y, z, sole) => { const x = A(x0), q = z > tz(0.012) && z < tz(0.074); return Math.min(y - (sole - 0.0005) * k, 9); };
+  const bs = (h) => ({ min: [-an[0] - 0.06 * k, -0.004, tz(-0.09)], max: [an[0] + 0.06 * k, h, tz(0.17)] });
+  const shoeW = { shoe: true, noArm: true };
+  const laceZ = (x0, y, z) => { const x = A(x0); let m = FAR; for (let i = 0; i < 4; i++) { const q = i / 3; m = Math.min(m, len(Math.max(A(x - an[0] - 0.002) - 0.014 * k, 0), y - (0.081 - q * 0.0175) * k - 0.0005, z - tz(0.022 + q * 0.043)) - 0.0029); } return m; };
+  P.push({ name: 'shoes_saddle', f: shoe({ sole: 0.021 }), bounds: bs(0.12), res: 0.002, w: shoeW, zone: (x, y, z) => [Math.max(A(z - tz(0.018) + (y - 0.05) * 0.35) - 0.026 * k, 0.021 * k - y), Math.min(y - 0.0212 * k, laceZ(x, y, z))] });
+  P.push({ name: 'shoes_sporty', f: shoe({ sole: 0.027, chunky: 0.006 }), bounds: bs(0.12), res: 0.002, w: shoeW, zone: (x, y, z) => { const w1 = A((z - tz(-0.012)) * 0.9 - (y - 0.045 * k) * 0.8 - 0.0) - 0.005, w2 = A((z - tz(0.006)) * 0.9 - (y - 0.045 * k) * 0.8) - 0.005; return [Math.min(Math.max(Math.min(w1, w2), 0.03 * k - y, y - 0.075 * k), z - tz(-0.055)), Math.min(y - 0.0272 * k, laceZ(x, y, z))]; } });
+  P.push({ name: 'shoes_hicut', f: shoe({ sole: 0.022, shaft: 0.165 * (F ? 1 : 1.12) }), bounds: bs(0.2), res: 0.002, w: shoeW, zone: (x, y, z) => [Math.min(-(z - tz(0.108)), Math.max(-(z - tz(0.108)), 0.022 * k - y), -(y - 0.15 * (F ? 1 : 1.12))), Math.min(y - 0.0222 * k, laceZ(x, y, z))] });
+
+  // ── グローブ（左手） ──
+  const wT = b.armLen - 0.004;
+  P.push({ name: 'glove', f: (x, y, z) => { const t = b.armT(x, y, z); const d = smin(b.handOnly(x, y, z), b.arm(x, y, z), 0.016) - 0.0021; return smax(d, wT - t, 0.002); }, cover: (x, y, z) => (x < 0 ? 1 : Math.max(wT + 0.004 - b.armT(x, y, z), smin(b.handOnly(x, y, z), b.arm(x, y, z), 0.016) - 0.004)), bounds: { min: [J.leftHand[0] - 0.03, J.leftHand[1] - 0.2 * S.hand, -0.12], max: [J.leftHand[0] + 0.19 * S.hand, J.leftHand[1] + 0.04, 0.12] }, res: 0.0014, error: 0.0002, zone: (x, y, z) => { const t = b.armT(x, y, z); return [Math.max(A(t - wT - 0.014) - 0.0085, z - 0.012, -0.026 - z), t - wT - 0.0035]; } });
+
+  // ── 帽子 ──
+  const H = (x, y, z, off) => b.skullD(x, y, z, off), hp = (z) => cy + 0.147 * b.hk + 0.2 * (z - hz), hatO = 0.0225;
+  const hatW = { head: true }, hb = { min: [-0.2, cy + 0.06, -0.21], max: [0.2, cy + 0.33, 0.25] };
+  const brimF = (len0, wd) => (x, y, z) => { const fz = z - hz - 0.06, o = (len((x) / wd, fz / len0) - 1) * Math.min(wd, len0); const yb = hp(0.095 + hz) + 0.004 - x * x * 3.6 - Math.max(0, z - hz - 0.09) * 0.2; return smax(smax(o, -fz + 0.0, 0.004), A(y - yb) * 0.93 - 0.0022, 0.002); };
+  const inside = (x, y, z) => H(x, y, z, hatO - 0.0045);
+  const domeS = (x, y, z, o) => H(x, y, z, o);
+  const seam = (x, z) => { const a = ang(x, z + 0.008), s = Math.PI / 3; const q = ((a % s) + s) % s; return Math.min(q, s - q); };
+  const cap = (x, y, z) => { let d = domeS(x, y, z, hatO) + 0.0016 * ss(0.022, 0.0, seam(x, z)) * ss(cy + 0.25, cy + 0.2, y); d = smax(d, hp(z) - y, 0.003); d = smax(d, -domeS(x, y, z, hatO - 0.0045), 0.002); const br = smax(brimF(0.138, 0.096)(x, y, z), -inside(x, y, z), 0.002); d = Math.min(d, br); return smin(d, ellipsoid([0, cy + 0.165 * b.hk + (F ? 0.087 : 0.09) + hatO + 0.0008, hz - 0.004], [0.0095, 0.0045, 0.0095])(x, y, z), 0.002); };
+  P.push({ name: 'hat_cap', f: cap, bounds: hb, res: 0.0025, w: hatW, uv: (x, y, z) => [(ang(x, z) / (2 * Math.PI)) * 0.64, y, 0, 0.64], zone: (x, y, z) => { const br = brimF(0.138, 0.096)(x, y, z), out = inside(x, y, z); return [Math.min(br - 0.0016, len(x, z - hz + 0.004) - 0.0095 + (y < cy + S.headH + 0.012 ? 1 : 0)), len(x / 1.0, (y - cy - 0.196 * b.hk)) - 0.018 + (z < 0 ? 1 : 0)]; } });
+  const visor = (x, y, z) => { const c = y - hp(z); let d = smax(H(x, y, z, hatO), Math.max(-c, c - 0.032 - 0.006 * ss(0, 0.1, z)), 0.003); d = smax(d, -inside(x, y, z), 0.002); return Math.min(d, smax(brimF(0.108, 0.092)(x, y, z), -inside(x, y, z), 0.002)); };
+  P.push({ name: 'hat_visor', f: visor, bounds: hb, res: 0.0025, w: hatW, uv: (x, y, z) => [(ang(x, z) / (2 * Math.PI)) * 0.64, y, 0, 0.64], zone: (x, y, z) => { const c = y - hp(z); return [brimF(0.108, 0.092)(x, y, z) - 0.0016, z > -0.05 ? A(c - 0.018) - 0.0045 : FAR]; } });
+  const bucket = (x, y, z) => { const c = y - hp(z); let d = smax(domeS(x, y, z, hatO + 0.002), -c, 0.004); const r = H(x, hp(z), z, hatO), yb = hp(z) + 0.002 - Math.max(r, 0) * 0.55 - 0.004 * Math.sin(ang(x, z) * 3) * ss(0, 0.05, r); const br = smax(smax(r - 0.052, -r - 0.004, 0.003), A(y - yb) * 0.85 - 0.0021, 0.002); d = smin(d, br, 0.006); return smax(d, -domeS(x, y, z, hatO - 0.004), 0.002); };
+  P.push({ name: 'hat_bucket', f: bucket, bounds: hb, res: 0.0027, w: hatW, uv: (x, y, z) => [(ang(x, z) / (2 * Math.PI)) * 0.64, y, 0, 0.64], zone: (x, y, z) => { const c = y - hp(z), r = H(x, y, z, hatO); return [r < 0.012 ? A(c - 0.02) - 0.011 : FAR, r > 0.03 ? 0.0465 - H(x, hp(z), z, hatO) : FAR]; } });
+  return { parts: P, hp, hatO, yB, cut, cutX };
+}
+
+export function normals(V, idx, key) {
+  const N = new Float64Array(V.length), m = new Map(), id = (i) => { if (!key) return i; const k = key([V[i * 3], V[i * 3 + 1], V[i * 3 + 2]]); if (!m.has(k)) m.set(k, i); return m.get(k); };
+  const p = (i) => [V[i * 3], V[i * 3 + 1], V[i * 3 + 2]];
+  for (let t = 0; t < idx.length; t += 3) { const [a, b, c] = [p(idx[t]), p(idx[t + 1]), p(idx[t + 2])], n = cross(sub(b, a), sub(c, a)); for (let q = 0; q < 3; q++) { const i = id(idx[t + q]) * 3; N[i] += n[0]; N[i + 1] += n[1]; N[i + 2] += n[2]; } }
+  const o = []; for (let i = 0; i < V.length / 3; i++) { const j = id(i) * 3; o.push(...norm([N[j], N[j + 1], N[j + 2]])); } return o;
+}
+// 薄い面に厚みを付ける
+export function thicken(P, idx, uv, th) {
+  const n = normals(P, idx), nv = P.length / 3, V = [...P], N = [...n], U = [...uv], I = [];
+  for (let i = 0; i < nv; i++) { V[i * 3] += n[i * 3] * th * 0.5; V[i * 3 + 1] += n[i * 3 + 1] * th * 0.5; V[i * 3 + 2] += n[i * 3 + 2] * th * 0.5; }
+  for (let i = 0; i < nv; i++) { for (let k = 0; k < 3; k++) { V.push(P[i * 3 + k] - n[i * 3 + k] * th * 0.5); N.push(-n[i * 3 + k]); } U.push(uv[i * 2], uv[i * 2 + 1]); }
+  I.push(...idx); for (let t = 0; t < idx.length; t += 3) I.push(idx[t] + nv, idx[t + 2] + nv, idx[t + 1] + nv);
+  const E = new Map(); for (let t = 0; t < idx.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const x = idx[t + a], y = idx[t + b]; if (E.has(y + '_' + x)) E.delete(y + '_' + x); else E.set(x + '_' + y, [x, y]); }
+  for (const [a, b] of E.values()) I.push(b, a, a + nv, b, a + nv, b + nv);
+  return { position: V, normal: N, uv: U, index: I };
+}
