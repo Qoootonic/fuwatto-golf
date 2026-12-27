@@ -39,6 +39,7 @@ export async function writeGLB(file, { rig, parts, springs = {}, extras = {}, ba
     if (p.zone) pr.setAttribute('_ZONE', acc('VEC3', i16(p.zone.flatMap(([a, b, c]) => [a / 0.05, b / 0.05, c]), 1), true));
     if (p.strand) pr.setAttribute('_STRAND', acc('VEC3', i16(p.strand, 1), true));
     if (p.hat) pr.setAttribute('_HAT', acc('VEC3', i16(p.hat, Q), true));
+    if (p.vis) pr.setAttribute('_VIS', acc('VEC3', i16(p.vis, Q), true));
     if (p.cover) pr.setAttribute('_COVER', acc('SCALAR', new Float32Array(p.cover)));
     if (rig) {
     const jo = new Uint8Array(nv * 4), we = new Uint8Array(nv * 4);

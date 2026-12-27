@@ -5,7 +5,7 @@ import { S } from './terrain.js';
 import { YD } from './physics.js';
 import { speak, hush, voiceOf } from './audio.js';
 export class Caddie {
-  constructor(app) { this.app = app; this.pick(app.set.cad); this.queue = []; this.left = 0; this.rank = 0; }
+  constructor(app) { this.app = app; this.pick(app.set.cad); this.queue = []; this.left = 0; this.rank = 0; this.hold = 0; }
   pick(id) { this.who = caddieOf(id); this.n = {}; voiceOf(this.who.id); }
   get on() { return this.app.set.caddie !== false; }
   // rank: 大きいほど大事（いま話しているものより大事なら割りこむ） / keep: 前の話が終わってから話す
@@ -14,7 +14,7 @@ export class Caddie {
   }
   stop() { this.queue = []; this.left = 0; this.rank = 0; hush(); this.app.hud?.caddie(null); }
   update(dt) {
-    if (this.left > 0) { this.left -= dt; if (this.left <= 0) { this.rank = 0; if (!this.queue.length) this.app.hud.caddie(null); } return; } const q = this.queue[0]; if (!q) return; if ((q.delay -= dt) > 0) return; this.queue.shift();
+    if (this.hold > 0) { this.hold -= dt; return; } if (this.left > 0) { this.left -= dt; if (this.left <= 0) { this.rank = 0; if (!this.queue.length) this.app.hud.caddie(null); } return; } const q = this.queue[0]; if (!q) return; if ((q.delay -= dt) > 0) return; this.queue.shift();
     const L = this.who.lines[q.key], i = (this.n[q.key] = ((this.n[q.key] ?? (Math.random() * L.length) | 0) + 1) % L.length), text = L[i], d = speak(lineId(q.key, i), text); this.rank = q.rank; this.left = Math.max(d || 0, 1.1 + text.length * 0.09) + 0.35; this.app.hud.caddie(text);
   }
   // ── 打つ前 ── いちばん気をつけることを 1 つと、クラブのおすすめ

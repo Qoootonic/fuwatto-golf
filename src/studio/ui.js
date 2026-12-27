@@ -1,3 +1,5 @@
+import { VOICES, VOICE } from '../core/voices.js';
+import { voiceIdOf, voiceTry, voiceStop } from '../core/voiceplay.js';
 import { SLOTS, items, canNone, SKINS, FRINGE, COLOR_LABEL, PATTERNED } from '../core/catalog.js';
 import { PATTERNS, TWO } from '../core/materials.js';
 import { CLUBS } from '../core/clubspec.js';
@@ -93,7 +95,12 @@ export function makeUI(app) {
     const c = active(), A = c.acts, same = (n) => Object.keys(KINDS).every((k) => n[k] === A[k]), all = Object.keys(KINDS);
     return [...pick(), el('p', { className: 'note' }, '押すと、その場で動いて見せます。保存すると、ゲームでもこの動きをします。'), el('h2', {}, '性格（4つまとめて選ぶ）'), el('div', { className: 'scroll' }, ...Object.entries(NATURES).map(([n, o]) => chip(n, same(o), () => { app.setAct(c, o); app.show(...all); draw(); }))),
       ...Object.entries(KINDS).flatMap(([k, [ch, l, when]]) => [el('h2', { className: 'kind ' + k }, el('i', {}, ch), l, el('small', {}, when)), el('div', { className: 'scroll' }, ...Object.entries(ACTS[k]).map(([id, a]) => chip(a.name, A[k] === id, () => { if (A[k] !== id) app.setAct(c, { [k]: id }); app.show(k); draw(); })))]),
-      el('div', { className: 'row', style: 'margin-top:8px' }, chip('4つ続けて見る', false, () => app.show(...all), 'go'))];
+      el('div', { className: 'row', style: 'margin-top:8px' }, chip('4つ続けて見る', false, () => app.show(...all), 'go')), ...voice(c)];
+  }
+  function voice(c) { // 声。押すと、あいさつを話す
+    const id = voiceIdOf(c), v = VOICE[id], G = [...new Set(VOICES.map((q) => q.group))], NM = { hello: 'あいさつ', start: 'はじまり', shot: '打つとき', nice: 'ナイス', miss: 'ずれた', ob: '池・OB', in: 'カップイン', great: '大喜び', sad: 'くやしい', win: '勝ち', lose: '負け' };
+    return [el('h2', {}, '声', el('small', {}, v ? `${v.name}（${v.note}）` : 'なし')), el('div', { className: 'row' }, chip('声なし', !v, () => { app.setVoice(c, 'off'); voiceStop(); draw(); })), ...G.flatMap((g) => [el('p', { className: 'note' }, g), el('div', { className: 'scroll' }, ...VOICES.filter((q) => q.group === g).map((q) => chip(q.name, id === q.id, () => { if (id !== q.id) app.setVoice(c, q.id); voiceTry(q.id); draw(); })))]),
+      ...(v ? [el('h2', {}, 'ことばを聞く'), el('div', { className: 'scroll' }, ...Object.entries(NM).map(([k, l]) => chip(l, false, () => { voiceTry(id, k); say(`「${v.lines[k]}」`); }))), el('p', { className: 'note' }, '保存すると、ゲームの中でも場面に合わせて話します。')] : [])];
   }
   const acting = (k) => { for (const e of document.querySelectorAll('.kind')) e.classList.toggle('now', e.classList.contains(k)); };
   const CK = Object.entries(CLUBS), clubRow = () => el('div', {}, el('div', { className: 'row' }, ...CK.filter(([k]) => !SPECIALS[k]).map(([k, s]) => chip(s.label, app.club === k, () => { app.setClub(k); draw(); }))),

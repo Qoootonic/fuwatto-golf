@@ -10,7 +10,7 @@ export function gradient(f, x, y, z, e) {
 }
 
 // opt: min,max(範囲) res(格子) error(単純化誤差 m) keep(x,y,z)→bool attrs(x,y,z)→[..](単純化で保つ値)
-export function meshSDF(f, { min, max, res = 0.003, error = 0.0004, keep, attrs, attrWeight = 0.5, ne }) {
+export function meshSDF(f, { min, max, res = 0.003, error = 0.0004, keep, clip, zone, attrs, attrWeight = 0.5, ne }) {
   const bs = B * res, nb = [0, 1, 2].map((i) => Math.ceil((max[i] - min[i]) / bs));
   const N = nb.map((b) => b * B + 2), blocks = new Map(), half = (bs * Math.sqrt(3)) / 2;
   for (let k = 0; k < nb[2]; k++) for (let j = 0; j < nb[1]; j++) for (let i = 0; i < nb[0]; i++) {
@@ -45,7 +45,8 @@ export function meshSDF(f, { min, max, res = 0.003, error = 0.0004, keep, attrs,
     pos[i] -= g[0] * s; pos[i + 1] -= g[1] * s; pos[i + 2] -= g[2] * s;
   }
   if (keep) { const o = []; for (let i = 0; i < idx.length; i += 3) { const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3]; if (keep((pos[a] + pos[b] + pos[c]) / 3, (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3, (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3)) o.push(idx[i], idx[i + 1], idx[i + 2]); } idx = o; }
-  return finish(f, pos, idx, { error, attrs, attrWeight, E });
+  if (clip) idx = clipMesh(clip, pos, idx);
+  const m = finish(f, pos, idx, { error, attrs, attrWeight, E }); return zone ? cutLines(f, zone, m, E) : m;
 }
 
 function finish(f, pos, idx, { error, attrs, attrWeight, E }) {
@@ -58,4 +59,47 @@ function finish(f, pos, idx, { error, attrs, attrWeight, E }) {
   const map = new Map(), position = [], normal = [], index = [];
   for (const v of I) { let n = map.get(v); if (n === undefined) { n = map.size; map.set(v, n); position.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); normal.push(A[v * k], A[v * k + 1], A[v * k + 2]); } index.push(n); }
   return { position, normal, index };
+}
+
+// 線の上の、値が 0 になる点（0〜1）
+function root(g, P, a, b, va) { let lo = 0, hi = 1; for (let i = 0; i < 14; i++) { const t = (lo + hi) / 2, v = g(...[0, 1, 2].map((e) => P[a * 3 + e] + (P[b * 3 + e] - P[a * 3 + e]) * t)); (v > 0) === (va > 0) ? (lo = t) : (hi = t); } return (lo + hi) / 2; }
+// g > 0 の側だけを残し、境目はその線どおりに切る（三角形ごと捨てると、切り口がギザギザになる）
+function clipMesh(g, pos, idx) {
+  const val = new Map(), at = (i) => { let v = val.get(i); if (v === undefined) val.set(i, (v = g(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]))); return v; }, mid = new Map(), out = [];
+  const cut = (a, b) => { const k = a < b ? a * 4194304 + b : b * 4194304 + a; let v = mid.get(k); if (v === undefined) { const t = root(g, pos, a, b, at(a)); v = pos.length / 3; pos.push(...[0, 1, 2].map((e) => pos[a * 3 + e] + (pos[b * 3 + e] - pos[a * 3 + e]) * t)); mid.set(k, v); } return v; };
+  for (let i = 0; i < idx.length; i += 3) {
+    const T = [idx[i], idx[i + 1], idx[i + 2]], on = T.map((v) => at(v) > 0), n = on[0] + on[1] + on[2]; if (n === 3) { out.push(...T); continue; } if (!n) continue;
+    const o = n === 1 ? on.indexOf(true) : on.indexOf(false), a = T[o], b = T[(o + 1) % 3], c = T[(o + 2) % 3], x = cut(a, b), y = cut(a, c); if (n === 1) out.push(a, x, y); else out.push(x, b, c, x, c, y);
+  }
+  return out;
+}
+// 差し色の境目に頂点を並べる。1) 境目が三角形より細かい所を分ける 2) 値が 0 の線で三角形を切り、その頂点の値を 0 にする
+function cutLines(f, zone, m, E) {
+  const P = m.position, N = m.normal, Z = [], nz = 2; let I = m.index; const zat = (x, y, z) => zone(x, y, z), key = (a, b) => (a < b ? a * 4194304 + b : b * 4194304 + a);
+  const put = (x, y, z) => { const g = gradient(f, x, y, z, E); P.push(x, y, z); N.push(g[0], g[1], g[2]); Z.push([...zat(x, y, z)]); return P.length / 3 - 1; };
+  for (let i = 0; i < P.length / 3; i++) Z.push([...zat(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])]);
+  const pt = (a, b, t) => [0, 1, 2].map((e) => P[a * 3 + e] + (P[b * 3 + e] - P[a * 3 + e]) * t);
+  for (let pass = 0; pass < 4; pass++) {
+    const mid = new Map(); let any = 0;
+    const test = (a, b) => { const k = key(a, b); let v = mid.get(k); if (v !== undefined) return v; v = -1; const L = Math.hypot(...[0, 1, 2].map((e) => P[a * 3 + e] - P[b * 3 + e]));
+      if (L > 0.0011) { const n = Math.min(12, Math.ceil(L / 0.0009)); for (let i = 1; i < n && v < 0; i++) { const t = i / n, z = zat(...pt(a, b, t)); for (let c = 0; c < nz; c++) { const l = Z[a][c] + (Z[b][c] - Z[a][c]) * t, za = Z[a][c] > 0, zb = Z[b][c] > 0, q = z[c] > 0; if ((za === zb && q !== za) || (za !== zb && Math.abs(z[c]) < 0.004 && Math.abs(l) < 0.004 && Math.abs(z[c] - l) > 0.0006 && L > 0.002)) { v = 0; break; } } } if (!v) { v = put(...pt(a, b, 0.5)); any++; } }
+      mid.set(k, v); return v; };
+    const out = []; for (let i = 0; i < I.length; i += 3) { const T = [I[i], I[i + 1], I[i + 2]], M = [test(T[0], T[1]), test(T[1], T[2]), test(T[2], T[0])], n = (M[0] >= 0) + (M[1] >= 0) + (M[2] >= 0);
+      if (!n) out.push(...T); else if (n === 3) out.push(T[0], M[0], M[2], M[0], T[1], M[1], M[2], M[1], T[2], M[0], M[1], M[2]);
+      else if (n === 1) { const o = M.findIndex((v) => v >= 0), a = T[o], b = T[(o + 1) % 3], c = T[(o + 2) % 3]; out.push(a, M[o], c, M[o], b, c); }
+      else { const o = M.findIndex((v) => v < 0), a = T[o], b = T[(o + 1) % 3], c = T[(o + 2) % 3], x = M[(o + 1) % 3], y = M[(o + 2) % 3]; out.push(c, y, x, a, b, x, a, x, y); } }
+    I = out; if (!any) break;
+  }
+  for (let c = 0; c < nz; c++) {
+    const g = (x, y, z) => zat(x, y, z)[c], mid = new Map(), out = [], sg = (v) => (Math.abs(Z[v][c]) < 0.00012 ? 0 : Z[v][c] > 0 ? 1 : -1);
+    for (let v = 0; v < Z.length; v++) if (!sg(v)) Z[v][c] = 0;
+    const cut = (a, b) => { const k = key(a, b); let v = mid.get(k); if (v === undefined) { v = put(...pt(a, b, root(g, P, a, b, Z[a][c]))); for (let e = 0; e < c; e++) if (Z[a][e] === 0 && Z[b][e] === 0) Z[v][e] = 0; Z[v][c] = 0; mid.set(k, v); } return v; };
+    for (let i = 0; i < I.length; i += 3) { const T = [I[i], I[i + 1], I[i + 2]], S = T.map(sg), p = S.filter((v) => v > 0).length, q = S.filter((v) => v < 0).length; if (!p || !q) { out.push(...T); continue; }
+      if (p + q === 2) { const o = S.indexOf(0), a = T[o], b = T[(o + 1) % 3], d = T[(o + 2) % 3], x = cut(b, d); out.push(a, b, x, a, x, d); }
+      else { const o = p === 1 ? S.indexOf(1) : S.indexOf(-1), a = T[o], b = T[(o + 1) % 3], d = T[(o + 2) % 3], x = cut(a, b), y = cut(a, d); out.push(a, x, y, x, b, d, x, d, y); } }
+    I = out;
+  }
+  // 使わなくなった頂点はない（分けるだけ）。長さ 0 の三角形は捨てる
+  const O = []; for (let i = 0; i < I.length; i += 3) if (I[i] !== I[i + 1] && I[i + 1] !== I[i + 2] && I[i] !== I[i + 2]) O.push(I[i], I[i + 1], I[i + 2]);
+  return { position: P, normal: N, index: O, zone: Z };
 }

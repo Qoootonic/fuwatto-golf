@@ -11,7 +11,7 @@ function plain(attr, k = 1) { const o = new Float32Array(attr.count * attr.itemS
 // 着せ替え部品 1 品。骨は体のものを使うので、形と重みだけを返す
 export async function loadPart(gender, name) {
   const g = await gltf.loadAsync(`${BASE}models/${gender}/${name}.glb`), out = [];
-  g.scene.traverse((o) => { if (!o.isMesh) return; const a = o.geometry.attributes; o.geometry.setAttribute('position', plain(a.position, Q)); o.geometry.setAttribute('normal', plain(a.normal)); if (a._hat) o.geometry.setAttribute('_hat', plain(a._hat, Q)); out.push({ name: o.userData.name || o.name, geometry: o.geometry }); });
+  g.scene.traverse((o) => { if (!o.isMesh) return; const a = o.geometry.attributes; o.geometry.setAttribute('position', plain(a.position, Q)); o.geometry.setAttribute('normal', plain(a.normal)); if (a._hat) o.geometry.setAttribute('_hat', plain(a._hat, Q)); if (a._vis) o.geometry.setAttribute('_vis', plain(a._vis, Q)); out.push({ name: o.userData.name || o.name, geometry: o.geometry }); });
   return out;
 }
 export async function loadBuiltin(name, onProgress) {
@@ -19,7 +19,7 @@ export async function loadBuiltin(name, onProgress) {
   g.scene.traverse((o) => {
     if (!o.isMesh) return; meshes[o.userData.name || o.name] = o; const a = o.geometry.attributes;
     o.geometry.setAttribute('position', plain(a.position, Q)); o.geometry.setAttribute('normal', plain(a.normal));
-    if (a._hat) o.geometry.setAttribute('_hat', plain(a._hat, Q));
+    if (a._hat) o.geometry.setAttribute('_hat', plain(a._hat, Q)); if (a._vis) o.geometry.setAttribute('_vis', plain(a._vis, Q));
     if (o.isSkinnedMesh) skels.add(o.skeleton); o.frustumCulled = false;
   });
   for (const s of skels) for (const m of s.boneInverses) { m.elements[0] /= Q; m.elements[5] /= Q; m.elements[10] /= Q; }

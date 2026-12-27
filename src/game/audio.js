@@ -1,6 +1,7 @@
 // 効果音と曲。曲・短い曲・歓声・鳥の声は、サウンドフォントで録音した public/audio/*.mp3（作るのは tools/bake/music.mjs）
 // 打球や着地の音は、強さで変わるように、その場で合成する
 import { BASE } from '../core/loader.js';
+import { useAudio, voiceStop } from '../core/voiceplay.js';
 let loading = null, wait = null, quiet = false, ctx, out, se, bgm, air, vo, buf, talk = null, who = 'koharu', vmap = null, vbuf = null, course = false, env3 = null, on = { se: true, bgm: true, env: true, voice: true }, want = null, cur = null, jin = null, nature = null;
 const now = () => ctx.currentTime, semi = (n) => 440 * 2 ** ((n - 69) / 12);
 export const LOOP = { title: 66.206897, front: 76.8, back: 68.571429, rival: 60, relax: 55.384615, birds: 32, umi: 71.111111, momiji: 87.272727, kazan: 58.181818, candy: 60.952381, port: 51.428571, ghost: 62.608696, space: 68.571429, take: 83.478261, akane: 73.846154, yuki: 80, tsuki: 75.789474, yuen: 50.232558, kobito: 71.111111, machi: 68.571429, dino: 78.367347, book: 68.571429, clock: 64, mitsurin: 73.846154, iseki: 87.272727, kaitei: 68.571429, sora: 77.419355, toy: 58.181818, festa: 60.952381 }, LV = 0.62; // くり返しの長さ（秒）は音声と合わせる
@@ -13,12 +14,12 @@ export function unlock() { // iPhone は最初の指のタッチでしか音を�
     // 野外らしい、短くてやわらかい響き
     const n = Math.floor(ctx.sampleRate * 0.9), ir = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const q = ir.getChannelData(c); let l = 0; for (let i = 0; i < n; i++) { const t = i / n; l += ((Math.random() * 2 - 1) - l) * (0.5 - 0.42 * t); q[i] = l * (1 - t) ** 3.2 * (i < 0.012 * ctx.sampleRate ? 0 : 1); } }
     const v = ctx.createConvolver(), w = ctx.createGain(); v.buffer = ir; w.gain.value = 0.3; se.connect(v).connect(w).connect(out); apply();
-    get('jingle').then((q) => (jin = q)); voiceOf(who); document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {}); }); // 画面を離れたら止める
+    get('jingle').then((q) => (jin = q)); useAudio(ctx, vo); voiceOf(who); document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {}); }); // 画面を離れたら止める
   }
   if (ctx.state !== 'running') ctx.resume().catch(() => {}); if (want && !cur) start();
 }
 const get = (n) => fetch(`${BASE}audio/${n}.mp3`).then((r) => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); }).then((b) => new Promise((ok, ng) => ctx.decodeAudioData(b, ok, ng))).catch(() => null); // 読めなければ、その音だけ鳴らない
-const apply = () => { if (!ctx) return; se.gain.value = on.se ? 0.9 : 0; air.gain.setTargetAtTime(on.env ? 1 : 0, now(), 0.2); vo.gain.setTargetAtTime(on.voice ? 1.15 : 0, now(), 0.05); if (!on.voice) hush(); bgm.gain.cancelScheduledValues(now()); bgm.gain.setTargetAtTime(on.bgm ? level() : 0, now(), 0.25); };
+const apply = () => { if (!ctx) return; se.gain.value = on.se ? 0.9 : 0; air.gain.setTargetAtTime(on.env ? 1 : 0, now(), 0.2); vo.gain.setTargetAtTime(on.voice ? 1.15 : 0, now(), 0.05); if (!on.voice) { hush(); voiceStop(); } bgm.gain.cancelScheduledValues(now()); bgm.gain.setTargetAtTime(on.bgm ? level() : 0, now(), 0.25); };
 const level = () => (course ? 0.3 : LV); // コースでは、環境音が聞こえるように曲を小さくする
 export const setAudio = (o) => { Object.assign(on, o); apply(); if (ctx && want && !cur) start(); };
 // ── 曲 ──
@@ -52,9 +53,14 @@ export function hush() { wait = null; if (talk) { try { talk.stop(); } catch { /
 export function voiceOf(id) { // 選んだキャディの録音だけを読む
   if (who === id && (vmap || !ctx)) return; who = id; vmap = vbuf = null; if (!ctx) return; const L = (loading = fetch(`${BASE}audio/voice_${id}.json`).then((r) => (r.ok ? r.json() : null)).then(async (m) => { if (!m || who !== id) return; const b = await get(`voice_${id}`); if (who === id && b) { vbuf = b; vmap = m; } }).catch(() => {}).then(() => { if (loading === L) loading = null; }));
 }
+function clip(b, m) { const s = ctx.createBufferSource(); s.buffer = b; s.connect(vo); s.start(0, m[0], m[1]); talk = s; const t = now(); if (on.bgm) { bgm.gain.cancelScheduledValues(t); bgm.gain.setTargetAtTime(level() * 0.5, t, 0.08); bgm.gain.setTargetAtTime(level(), t + m[1], 0.4); } return m[1]; } // 声の間は、曲を小さくする
+// ── ぬしの声 ── 章を開いたら、その章のぬしの録音だけを読む。key は s<場面>_<番号> か win_0（tools/bake/voice.py と同じ）
+let bv = null;
+export function bossVoice(id) { if (!ctx) return null; if (bv?.id === id) return bv.p; const q = (bv = { id }); return (q.p = Promise.all([fetch(`${BASE}audio/voice_${id}.json`).then((r) => (r.ok ? r.json() : null)), get(`voice_${id}`)]).then(([m, b]) => { if (!m || !b) throw 0; q.m = m; q.b = b; }).catch(() => { if (bv === q) bv = null; })); }
+export function bossSay(id, key) { hush(); if (!on.voice || !ctx) return; const k = (wait = {}); bossVoice(id)?.then(() => { if (wait !== k || !on.voice || ctx.state !== 'running') return; const m = bv?.id === id && bv.m?.[key]; if (m) clip(bv.b, m); }); }
 export function speak(id, text) {
   hush(); if (!on.voice || !ctx || ctx.state !== 'running') return 0; const m = vmap?.[id]; if (!vmap && loading) { const k = (wait = {}), t = now(); loading.then(() => { if (wait === k && now() - t < 4) speak(id, text); }); return 0; } // 録音の読み込み中は、少し待ってから話す
-  if (m) { const s = ctx.createBufferSource(); s.buffer = vbuf; s.connect(vo); s.start(0, m[0], m[1]); talk = s; const t = now(); if (on.bgm) { bgm.gain.cancelScheduledValues(t); bgm.gain.setTargetAtTime(level() * 0.5, t, 0.08); bgm.gain.setTargetAtTime(level(), t + m[1], 0.4); } return m[1]; }
+  if (m) return clip(vbuf, m);
   try { const y = window.speechSynthesis, L = y?.getVoices().filter((v) => /^ja/i.test(v.lang)) || [], v = L.find((q) => /Nanami|Natural|Premium|Enhanced|拡張|プレミアム/i.test(q.name)) || L.find((q) => /Kyoko|O-Ren|Haruka|Ayumi|Google/i.test(q.name)) || L[0]; if (!v) return 0; const u = new SpeechSynthesisUtterance(text.replace(/、/g, '')); u.voice = v; u.lang = 'ja-JP'; u.pitch = 1.15; u.rate = 1.08; y.speak(u); } catch { /* 声なしで進む */ } return 0;
 }
 function jingle(k) { if (!jin) return false; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = jin; g.gain.value = VOL[k]; s.connect(g).connect(se); s.start(0, JINGLE[k] * 4, 3.9); if (on.bgm && !['nice', 'buy', 'clap'].includes(k)) { const t = now(); bgm.gain.cancelScheduledValues(t); bgm.gain.setTargetAtTime(level() * 0.35, t, 0.08); bgm.gain.setTargetAtTime(level(), t + 2.8, 0.5); } return true; } // 短い曲の間は、曲を小さくする

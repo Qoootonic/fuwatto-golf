@@ -90,6 +90,7 @@ class App {
   // ── 喜怒哀楽 ── kinds を順番に見せる
   show(...kinds) { this.playlist = kinds; this.active.calm(); if (!this.active.root.visible) return; this.camTo('act'); }
   setAct(c, o) { this.push(c); c.acts = { ...c.acts, ...o }; if (!c.builtin) c.opt.acts = c.acts; }
+  setVoice(c, v) { this.push(c); c.voice = v; if (!c.builtin) c.opt.voice = v; }
   // 作りかけも覚えておく
   keep() { try { localStorage.setItem('fuwatto-golf.draft.v1', JSON.stringify(this.chars.filter((c) => c.builtin).map((c) => ({ ...snapshot(c), saveId: c.saveId, saveName: c.saveName, presetName: c.presetName })))); } catch { /* 残せない環境では何もしない */ } }
   drafts() { const o = {}; try { for (const d of JSON.parse(localStorage.getItem('fuwatto-golf.draft.v1') || '[]')) { const k = clean(d); if (k) o[d.base] = { data: k, meta: { saveId: d.saveId, saveName: typeof d.saveName === 'string' ? d.saveName.slice(0, 12) : '', presetName: d.presetName } }; } } catch { /* 壊れていれば最初の姿で始める */ } return o; }

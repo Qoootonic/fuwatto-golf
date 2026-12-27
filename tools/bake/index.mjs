@@ -20,20 +20,20 @@ function context(g) {
   const b = makeBody(g), G = makeGarments(b), list = {}, { S, J, cy } = b;
   const inner = (x, y, z) => { // インナー（常に着ている下着代わりのタンクトップ＋短パン）
     const a = Math.abs(x), hem = b.crotch - 0.055; return Math.max(hem - y, y - G.cut(z) + 0.075, a - J.leftUpperArm[0] + 0.03); };
-  list.body = { name: 'body', f: b.skin, bounds: { min: [-0.62, -0.01, -0.2], max: [0.62, cy - 0.02, 0.2] }, keep: (x, y, z) => b.armT(x, y, z) < b.armLen + 0.006 || Math.abs(x) < J.leftHand[0] - 0.06, sink: (x, y, z) => 0.0011 * Math.max(ss(cy - 0.038, cy - 0.031, y) * (Math.abs(x) < 0.1 ? 1 : 0), ss(b.armLen - 0.015, b.armLen - 0.009, b.armT(x, y, z)) * (b.arm(x, y, z) < 0.03 ? 1 : 0)), zone: (x, y, z) => { const i = inner(x, y, z); return [Math.max(i, G.yB - y), Math.max(i, y - G.yB)]; } };
-  list.hand = { name: 'hand', f: b.skin, bounds: { min: [J.leftHand[0] - 0.03, J.leftHand[1] - 0.2 * S.hand, -0.11], max: [J.leftHand[0] + 0.19 * S.hand, J.leftHand[1] + 0.05, 0.12] }, keep: (x, y, z) => b.armT(x, y, z) > b.armLen - 0.012, res: 0.0014, error: 0.00016, mirror: true };
-  list.head = { name: 'head', f: b.skin, bounds: { min: [-0.12, cy - 0.05, -0.13], max: [0.12, cy + S.headH + 0.02, 0.12] }, keep: (x, y) => y > cy - 0.034, res: 0.0021, error: 0.00012 };
+  list.body = { name: 'body', f: b.skin, res: 0.0026, error: 0.0003, bounds: { min: [-0.62, -0.01, -0.2], max: [0.62, cy - 0.02, 0.2] }, keep: (x, y, z) => b.armT(x, y, z) < b.armLen + 0.006 || Math.abs(x) < J.leftHand[0] - 0.06, sink: (x, y, z) => 0.0011 * Math.max(ss(cy - 0.038, cy - 0.031, y) * (Math.abs(x) < 0.1 ? 1 : 0), ss(b.armLen - 0.015, b.armLen - 0.009, b.armT(x, y, z)) * (b.arm(x, y, z) < 0.03 ? 1 : 0)), zone: (x, y, z) => { const i = inner(x, y, z); return [Math.max(i, G.yB - y), Math.max(i, y - G.yB)]; } };
+  list.hand = { name: 'hand', f: b.skin, bounds: { min: [J.leftHand[0] - 0.03, J.leftHand[1] - 0.2 * S.hand, -0.11], max: [J.leftHand[0] + 0.19 * S.hand, J.leftHand[1] + 0.05, 0.12] }, keep: (x, y, z) => b.armT(x, y, z) > b.armLen - 0.012, res: 0.0012, error: 0.0001, mirror: true };
+  list.head = { name: 'head', f: b.skin, bounds: { min: [-0.12, cy - 0.05, -0.13], max: [0.12, cy + S.headH + 0.02, 0.12] }, keep: (x, y) => y > cy - 0.034, res: 0.0017, error: 0.00007 };
   for (const p of G.parts) { list[p.name] = p; for (const s of p.sub || []) list[s.name] = { ...s, w: { noLeg: true, ...s.w }, collar: true }; }
   for (const n of b.F ? ['long', 'pony', 'bob', 'wave', 'twin', 'braid', 'bun', 'short'].map((q) => 'hair_' + q).concat(['sweep', 'sweepr', 'full', 'thin', 'part', 'none'].map((q) => 'hairf_' + q)) : ['short', 'center', 'tied', 'wolf', 'buzz', 'curl'].map((q) => 'hair_' + q)) list[n] = { name: n, hair: true };
   return (ctx[g] = { b, G, list, covers: G.parts.filter((p) => !p.noCover && !/^(hat|acc)/.test(p.name) && p.name !== 'buckle' && !p.name.startsWith('socks')) });
 }
 
 function splitUV(m, uv) { // 布の柄: 部位ごとの展開と継ぎ目の複製
-  const map = new Map(), o = { position: [], normal: [], uv: [], index: [] }, P = m.position, N = m.normal;
+  const map = new Map(), o = { position: [], normal: [], uv: [], index: [], zone: m.zone && [] }, P = m.position, N = m.normal;
   for (let t = 0; t < m.index.length; t += 3) {
     const i = [m.index[t], m.index[t + 1], m.index[t + 2]], c = [0, 1, 2].map((k) => (P[i[0] * 3 + k] + P[i[1] * 3 + k] + P[i[2] * 3 + k]) / 3);
     const u0 = uv(...c), r = u0[2], per = u0[3];
-    for (const v of i) { const u = uv(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], r); const w = Math.round((u0[0] - u[0]) / per), key = v + '|' + r + '|' + w; let n = map.get(key); if (n === undefined) { n = map.size; map.set(key, n); o.position.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); o.normal.push(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]); o.uv.push(u[0] + w * per, u[1]); } o.index.push(n); }
+    for (const v of i) { const u = uv(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], r); const w = Math.round((u0[0] - u[0]) / per), key = v + '|' + r + '|' + w; let n = map.get(key); if (n === undefined) { n = map.size; map.set(key, n); o.position.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); o.normal.push(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]); o.uv.push(u[0] + w * per, u[1]); if (m.zone) o.zone.push(m.zone[v]); } o.index.push(n); }
   }
   return o;
 }
@@ -41,7 +41,7 @@ function splitUV(m, uv) { // 布の柄: 部位ごとの展開と継ぎ目の複�
 function build(g, name) {
   const c = context(g), p = c.list[name];
   if (p.hair) { const h = makeHair(c.b, c.G).find((q) => q.name === name); const t = ties(h); delete h.extra; return [h, ...t]; }
-  let m = p.mesh ? p.mesh() : meshSDF(p.f, { ...p.bounds, res: p.res ?? 0.0032, error: p.error ?? 0.00028, attrs: p.zone && ((x, y, z) => p.zone(x, y, z).map((v) => Math.max(-0.006, Math.min(0.006, v)) * 60)), attrWeight: 0.6, keep: (x, y, z) => (!p.keep || p.keep(x, y, z)) && (!p.shell || p.shell[0](x, y, z) > -p.shell[1]) });
+  let m = p.mesh ? p.mesh() : meshSDF(p.f, { ...p.bounds, res: p.res ?? 0.0026, error: p.error ?? (/^outer_(jacket|blouson|cardigan)|^bottom_wide/.test(name) ? 0.0003 : 0.0002), zone: p.zone, clip: p.shell && ((x, y, z) => p.shell[0](x, y, z) + p.shell[1]), attrs: p.zone && ((x, y, z) => p.zone(x, y, z).map((v) => Math.max(-0.006, Math.min(0.006, v)) * 60)), attrWeight: 0.6, keep: p.keep });
   if (p.uv && !p.mesh) m = splitUV(m, p.uv);
   const nv = m.position.length / 3, at = (i) => [m.position[i * 3], m.position[i * 3 + 1], m.position[i * 3 + 2]];
   // 陰（簡易アンビエントオクルージョン）
@@ -63,11 +63,22 @@ function build(g, name) {
   }
   if (p.sink) for (let i = 0; i < nv; i++) { const k = p.sink(...at(i)); if (k > 0) for (let e = 0; e < 3; e++) m.position[i * 3 + e] -= m.normal[i * 3 + e] * k; } // 重なる継ぎ目は内側へ沈める
   const out = { name: p.name, mat: p.mat, ...m, zone, weights: weights.length ? weights : null, cover: cover.length ? cover : null };
+  if (p.drape) drape(out, ...p.drape, c.b);
   if (p.mirror) mirror(out);
   return [out];
 }
 // 裾や袖口の近くは隠さない（隙間から見えるため）
 function inside(k, q, c) { const f = k.cover || k.f; for (const d of [[0, 0.011, 0], [0, -0.011, 0], [0.011, 0, 0], [-0.011, 0, 0]]) if (f(q[0] + d[0], q[1] + d[1], q[2] + d[2]) > 0.0045) return false; return true; }
+// スカートの揺れ骨。腰のまわりに 12 本、長さに合わせて 2〜3 段。布はとなりの 2 本の間で混ぜる
+function drape(m, top, hem, b) {
+  const N = 12, nl = top - hem > 0.42 ? 3 : 2, y0 = top - 0.05, st = (2 * Math.PI) / N, P = m.position, nv = P.length / 3; let cz = 0, n = 0; for (let i = 0; i < nv; i++) if (P[i * 3 + 1] > y0) { cz += P[i * 3 + 2]; n++; } cz /= n;
+  const th = (x, z) => Math.atan2(x, z - cz), wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), lev = Array.from({ length: nl + 1 }, (_, l) => y0 - ((y0 - hem) * l) / nl), S = {};
+  for (let k = 0; k < N; k++) { const a = k * st, pt = []; for (let l = 0; l <= nl; l++) { let r = 0, c = 0; for (let i = 0; i < nv; i++) if (Math.abs(P[i * 3 + 1] - lev[l]) < 0.022 && Math.abs(wrap(th(P[i * 3], P[i * 3 + 2]) - a)) < st / 2) { r += Math.hypot(P[i * 3], P[i * 3 + 2] - cz); c++; } const R = c ? r / c : l ? Math.hypot(pt[l - 1][0], pt[l - 1][2] - cz) + 0.012 : 0.16; pt.push([Math.sin(a) * R, lev[l], cz + Math.cos(a) * R]); }
+    for (let l = 1; l <= nl; l++) S[`d${k}_${l}`] = { pos: pt[l - 1], parent: l > 1 ? `d${k}_${l - 1}` : 'hips', tail: pt[l] }; }
+  m.weights = m.weights.map((_, i) => { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], s = (y0 - y) / (y0 - hem), w0 = ss(0, 0.2, s), o = {}; if (w0 < 1) for (const [q, v] of Object.entries(b.weights(x, y, z, { noArm: true, noLeg: true }))) o[q] = v * (1 - w0);
+    const a = th(x, z) / st, k = Math.floor(a), f = a - k, u = s * nl, l = Math.max(1, Math.min(nl, 1 + Math.floor(u + 0.5))), g = ss(l - 1.5, l - 0.5, u), L = [[l, l > 1 ? g : 1], [l - 1, l > 1 ? 1 - g : 0]]; for (const [q, v] of [[k, 1 - f], [k + 1, f]]) for (const [e, r] of L) if (v * r * w0 > 0.004) { const nm = `d${((q % N) + N) % N}_${e}`; o[nm] = (o[nm] || 0) + v * r * w0; } return o; });
+  m.springs = S;
+}
 function mirror(m) {
   const nv = m.position.length / 3, sw = (n) => (n.startsWith('left') ? 'right' + n.slice(4) : n.startsWith('right') ? 'left' + n.slice(5) : n);
   for (let i = 0; i < nv; i++) { m.position.push(-m.position[i * 3], m.position[i * 3 + 1], m.position[i * 3 + 2]); m.normal.push(-m.normal[i * 3], m.normal[i * 3 + 1], m.normal[i * 3 + 2]); m.zone.push(m.zone[i]); m.weights.push(Object.fromEntries(Object.entries(m.weights[i]).map(([k, v]) => [sw(k), v]))); m.cover.push(0); }
@@ -101,8 +112,8 @@ if (!isMainThread) {
   mkdirSync(ROOT + 'public/models', { recursive: true });
   for (const g of ['female', 'male', 'clubs']) {
     const c = context(g), parts = Object.keys(c.list).flatMap((n) => deserialize(readFileSync(`${CACHE}${g}.${n}.bin`)));
-    const springs = {}; for (const p of parts) for (const k in p.springs || {}) springs[p.name + '.' + k] = { ...p.springs[k], parent: p.springs[k].parent === 'head' ? 'head' : p.name + '.' + p.springs[k].parent };
-    for (const p of parts) if (p.springs) p.weights = p.weights.map((w) => Object.fromEntries(Object.entries(w).map(([k, v]) => [k === 'head' ? k : p.name + '.' + k, v])));
+    const springs = {}; for (const p of parts) for (const k in p.springs || {}) springs[p.name + '.' + k] = { ...p.springs[k], parent: p.springs[p.springs[k].parent] ? p.name + '.' + p.springs[k].parent : p.springs[k].parent };
+    for (const p of parts) if (p.springs) p.weights = p.weights.map((w) => Object.fromEntries(Object.entries(w).map(([k, v]) => [p.springs[k] ? p.name + '.' + k : k, v])));
 if (g === 'clubs') { // 特別なクラブ（その 2）は 1 本ずつ別のファイル
       const own = (p) => c.list[p.name].file, ids = [...new Set(parts.map(own).filter(Boolean))], dir = `${ROOT}public/models/clubs/`; mkdirSync(dir, { recursive: true }); await writeGLB(`${ROOT}public/models/clubs.glb`, { parts: parts.filter((p) => !own(p)), springs, extras: { lie: LIE } }); let sum = 0, big = 0;
       for (const i of ids) { const r = await writeGLB(`${dir}${i}.glb`, { parts: parts.filter((p) => own(p) === i), quiet: true }); sum += r.bytes; big = Math.max(big, r.tris); } console.log(`clubs/: ${ids.length} 本 ${(sum / 1048576).toFixed(1)} MB（いちばん細かいもので ${big} 三角形）`); continue; }

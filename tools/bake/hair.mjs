@@ -14,8 +14,15 @@ export function makeHair(b, G) {
     const s = ss(-0.07, -0.045, over); return add(p, sub(add(c, sub(p, c), lo), p), s);
   };
 
+  const pinch = (p) => { // サンバイザーの帯の下だけ、髪を押さえる（上と下はふくらんだまま）
+    const over = p[1] - G.hp(p[2]); if (over < -0.045 || over > 0.075) return p;
+    const lim = 0.0155 + 0.5 * Math.max(0, -over) + 0.45 * Math.max(0, over - 0.034), d = headL(...p), a = lim * 0.55, w = 1 - ss(0.038, 0.055, d); if (d <= a || w <= 0) return p;
+    const to = a + (lim - a) * (1 - Math.exp(-(d - a) / (lim - a))), c = [0, Math.min(p[1], C[1] + 0.03), C[2]]; let lo = 0, hi = 1; for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; headL(...add(c, sub(p, c), m)) < to ? (lo = m) : (hi = m); }
+    return add(p, sub(add(c, sub(p, c), lo), p), w);
+  };
+
   function style(name, build) {
-    const V = [], N = [], uv = [], I = [], St = [], W = [], Z = [], Hp = [], springs = {};
+    const V = [], N = [], uv = [], I = [], St = [], W = [], Z = [], Hp = [], Vp = [], springs = {};
     const R = rng([...name].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
     const chain = (id, pts) => pts.slice(0, -1).map((p, i) => { springs[id + (i + 1)] = { pos: p, parent: i ? id + i : 'head', tail: pts[i + 1] }; return id + (i + 1); });
     // 毛束。pts: 制御点, w: 幅, th: 厚み, o.bones: 揺れ骨
@@ -25,7 +32,7 @@ export function makeHair(b, G) {
         sub1(0.62, 0.3, 0.3, 0.86 + 0.24 * R()); sub1(-0.62, 0.3, 0.3, 0.86 + 0.24 * R()); sub1((R() - 0.5) * 0.7, 0.72, 0.26, 0.78 + 0.2 * R()); if (L) w *= 0.88;
       }
       const n = pts.length, ts = [0]; for (let i = 1; i < n; i++) ts.push(ts[i - 1] + Math.max(1e-4, Math.pow(len(...sub(pts[i], pts[i - 1])), 0.75)));
-      const f = [0, 1, 2].map((q) => spline(ts, pts.map((p) => p[q]))), T = ts[n - 1], seg = o.seg ?? 16, ring = o.ring ?? 14;
+      const f = [0, 1, 2].map((q) => spline(ts, pts.map((p) => p[q]))), T = ts[n - 1], seg = Math.round((o.seg ?? 16) * (F ? 1.45 : 1.25)), ring = o.ring ?? 14;
       const base = V.length / 3, v0 = R() * 7, ridge = o.ridge ?? 0.16, ph = R() * 6;
       let ps = null; const tw = o.twist ?? 0;
       for (let i = 0; i <= seg; i++) {
@@ -43,7 +50,7 @@ export function makeHair(b, G) {
           V.push(...p); uv.push(v0 + ((1 - ca) / 2) * w * 40 + (sa < 0 ? 3 : 0), t); St.push(...tg);
           const m = {}; if (o.bones) { let left = 1; const bs = o.bones; for (let q = bs.length - 1; q >= 0; q--) { const s = springs[bs[q]], u = o.bt ? o.bt(t) : t, a0 = q / bs.length, g = q === 0 ? ss(0, 0.08, u - (o.b0 ?? 0)) : ss(a0 - 0.12, a0 + 0.12, u); const ww = left * g; if (ww > 0.001) m[bs[q]] = ww; left -= ww; } if (left > 0.001) m.head = left; } else m.head = 1;
           W.push(m); Z.push([0.05 * (o.blunt ? 0 : t * t), 0.05, clamp((o.ao ?? 1) * mix(o.ao0 ?? 0.75, 1, ss(0, 0.4, t)) * (sa < -0.1 ? 0.62 : 1), 0, 1)]);
-          Hp.push(...(o.hat ? o.hat(p) : squash(p)));
+          Hp.push(...(o.hat ? o.hat(p) : squash(p))); Vp.push(...pinch(p));
           if (i && j) { const x = base + (i - 1) * (ring + 1) + j - 1, y = base + i * (ring + 1) + j - 1; I.push(x, y, y + 1, x, y + 1, x + 1); }
         }
       }
@@ -58,13 +65,13 @@ export function makeHair(b, G) {
       const nu = 56, nv = 14, base = V.length / 3;
       for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
         const az = (i / nu) * 2 * Math.PI - Math.PI, el = mix(Math.PI / 2, line(az), j / nv), p = surf(az, el, off * (j === nv ? 0.1 : 1)), d = dir(az, el);
-        V.push(...p); uv.push(i * 0.35, 0.3 + (0.14 * j) / nv); const q = surf(az, el - 0.03, off); St.push(...norm(sub(q, p))); W.push({ head: 1 }); Z.push([0, 0.05, o.ao ?? 0.72]); Hp.push(...squash(p));
+        V.push(...p); uv.push(i * 0.35, 0.3 + (0.14 * j) / nv); const q = surf(az, el - 0.03, off); St.push(...norm(sub(q, p))); W.push({ head: 1 }); Z.push([0, 0.05, o.ao ?? 0.72]); Hp.push(...squash(p)); Vp.push(...pinch(p));
         if (i && j) { const x = base + (j - 1) * (nu + 1) + i - 1, y = base + j * (nu + 1) + i - 1; I.push(x, y, y + 1, x, y + 1, x + 1); }
       }
     }
     const extra = [];
     build({ lock, capMesh, chain, R, extra, squash });
-    return { name, position: V, index: I, uv, strand: St, weights: W, zone: Z, hat: Hp, springs, normal: normals(V, I, (p) => p.map((q) => Math.round(q * 1e5)).join()), extra };
+    return { name, position: V, index: I, uv, strand: St, weights: W, zone: Z, hat: Hp, vis: Vp, springs, normal: normals(V, I, (p) => p.map((q) => Math.round(q * 1e5)).join()), extra };
   }
 
   const jit = (R, a) => (R() - 0.5) * 2 * a;
@@ -172,14 +179,15 @@ export function makeHair(b, G) {
       for (const s of [1, -1]) for (let i = 0; i < 3; i++) h.lock(path([[s * (44 + i * 12), 66, 0.012], [s * (62 + i * 11), 36, 0.0185], [s * (71 + i * 11), 6, 0.018], [s * (68 + i * 11), -20 - i * 3, 0.0125], [s * (61 + i * 11), -33 - i * 2, 0.0075]]), 0.0155, 0.0085, { p: 2.6, root: 0.7, seg: 16 });
     }));
     const temple = (h) => { for (const s of [1, -1]) for (const [a0, a1, e, w] of [[32, 53, 2, 0.017], [38, 62, -8, 0.0185], [48, 71, -4, 0.0185]]) h.lock(path([[s * a0, 66, 0.011], [s * mix(a0, a1, 0.7), 42, 0.0155], [s * a1, 18, 0.0135], [s * (a1 + 1), e, 0.0085]]), w, 0.0065, { p: 2.6, root: 0.7, seg: 15, ao: 0.95 }); };
+    const under = (h) => { for (const s of [1, -1]) for (const [a0, a1, e] of [[22, 28, 25], [29, 37, 21], [36, 46, 16], [43, 54, 10]]) h.lock(path([[s * a0, 68, 0.009], [s * mix(a0, a1, 0.6), 48, 0.0105], [s * a1, 32, 0.0095], [s * (a1 + 1), e, 0.007]]), 0.0185, 0.005, { p: 3, root: 0.8, seg: 13, ao: 0.86 }); }; // 毛束のすき間から、おでこが抜けて見えないように
     const topTuft = (h) => { for (let i = 0; i < 9; i++) { const az = mix(-96, 96, i / 8); h.lock(path([[az, 89, 0.0125], [az, 77, 0.017], [az * 0.98, 62, 0.0135], [az * 0.96, 47 + jit(h.R, 3), 0.006]]), 0.0215, 0.0075, { p: 2.4, root: 0.75, seg: 12, ridge: 0.2 }); } };
     // 前髪（後ろ髪と自由に組み合わせる）
-    out.push(style('hairf_sweep', (h) => { bangs(h, sweep); temple(h); topTuft(h); }));
-    out.push(style('hairf_sweepr', (h) => { bangs(h, sweep.map(([a, t, w, f]) => [-a, t, w, -f]).reverse(), { lift: 0.01, th: 0.0085 }); temple(h); topTuft(h); }));
-    out.push(style('hairf_full', (h) => { temple(h); topTuft(h);
+    out.push(style('hairf_sweep', (h) => { under(h); bangs(h, sweep); temple(h); topTuft(h); }));
+    out.push(style('hairf_sweepr', (h) => { under(h); bangs(h, sweep.map(([a, t, w, f]) => [-a, t, w, -f]).reverse(), { lift: 0.01, th: 0.0085 }); temple(h); topTuft(h); }));
+    out.push(style('hairf_full', (h) => { under(h); temple(h); topTuft(h);
       bangs(h, [[-56, -8, 0.0135, -20], [-45, 0, 0.0165, -16], [-31, 3, 0.0175, -11], [-17, 5, 0.0175, -6], [-3, 5, 0.0175, 0], [11, 5, 0.0175, 5], [25, 4, 0.0175, 10], [39, 2, 0.017, 15], [52, -5, 0.0145, 19]], { th: 0.008 });
     }));
-    out.push(style('hairf_thin', (h) => { temple(h); topTuft(h); bangs(h, [[-54, -14, 0.0125, -20], [-43, -2, 0.0125, -15], [-29, 9, 0.0085, -11], [-19, 5, 0.0085, -7], [-9, 9, 0.008, -3], [1, 5, 0.0085, 1], [11, 9, 0.008, 4], [21, 5, 0.0085, 8], [31, 9, 0.0085, 11], [44, -2, 0.0125, 15], [55, -14, 0.0125, 20]], { th: 0.005, lift: 0.005 }); }));
+    out.push(style('hairf_thin', (h) => { under(h); temple(h); topTuft(h); bangs(h, [[-54, -14, 0.0125, -20], [-43, -2, 0.0125, -15], [-29, 9, 0.0085, -11], [-19, 5, 0.0085, -7], [-9, 9, 0.008, -3], [1, 5, 0.0085, 1], [11, 9, 0.008, 4], [21, 5, 0.0085, 8], [31, 9, 0.0085, 11], [44, -2, 0.0125, 15], [55, -14, 0.0125, 20]], { th: 0.005, lift: 0.005 }); }));
     out.push(style('hairf_part', (h) => { topTuft(h); for (const s of [1, -1]) [[62, -16, 0.0155, 0.013], [54, -8, 0.0175, 0.016], [44, 1, 0.0175, 0.018], [33, 9, 0.017, 0.0195], [23, 19, 0.0155, 0.0205]].forEach(([az, tip, w, o], i) => h.lock(path([[s * 4, 70 - i * 3, 0.012], [s * (9 + i * 0.5), 57 - i * 1.5, 0.024], [s * mix(az, 18, 0.42), 40, 0.026], [s * (az + 3), mix(tip, 30, 0.42), o + 0.004], [s * (az - 2), tip, o - 0.005]]), w, 0.0085, { p: 2.6, root: 0.7, seg: 18, ridge: 0.2 })); temple(h); }));
     out.push(style('hairf_none', (h) => { temple(h); for (let i = 0; i < 13; i++) { const az = mix(-68, 68, i / 12), A = Math.abs(az); h.lock(path([[az, mix(41, 24, ss(54, 68, A)), 0.004], [az * 0.99, 50, 0.0165], [az * 0.94, 64, 0.0195], [az * 0.9, 78, 0.0195], [az * 0.8, 89, 0.014]]), 0.0205, 0.0075, { blunt: true, root: 0.55, seg: 13, ridge: 0.2 }); } }));
   } else {
