@@ -1,0 +1,31 @@
+// 「どのクラブで・どの強さで・どれだけずれて打ったか」を打ち出しに直す。予測と、おすすめの強さ・補正もここ
+import { launch, speedFor, rollSpeed, GROUND, YD, Sim } from './physics.js';
+import { S } from './terrain.js';
+import { CLUB_LIST, CLUB, PUTT_RANGES } from './data/clubs.js';
+import { clamp } from '../core/math.js';
+// s: { club, power 0..1, err -1..1(+で右), dir, top(-1 逆回転 .. 1 順回転), curve(-1 左 .. 1 右), range(パター, ヤード) }
+export function shoot(terrain, from, s, eff = {}) {
+  const c = CLUB[s.club], e = s.err || 0, a = Math.abs(e); if (c.putter) return launch(from, { speed: rollSpeed(s.power * s.range * YD), up: 0, dir: s.dir + e * 0.045, putt: true });
+  const lie = lieOf(terrain, from, c, eff), g = terrain.grad(from.x, from.z), along = g[0] * Math.cos(s.dir) + g[1] * Math.sin(s.dir), across = -g[0] * Math.sin(s.dir) + g[1] * Math.cos(s.dir), miss = a > 0.6 ? 1 - (a - 0.6) * 0.5 : 1;
+  const tee = terrain.surface(from.x, from.z) === S.TEE, up = ((c.launch * (1 - 0.12 * (s.top || 0))) * Math.PI) / 180 + (tee ? 0 : clamp(along, -0.35, 0.35) * 0.45); // 上り坂では高く、下り坂では低く出る
+  return launch(from, { speed: speedFor(c, s.power * lie * miss * (eff.power ?? 1)), up: Math.max(0.03, up), dir: s.dir + e * 0.05, back: (c.spin - (s.top || 0) * 0.55) * (eff.spin ?? 1), side: (s.curve || 0) * 0.9 + e * 1.5 + (tee ? 0 : clamp(across, -0.4, 0.4) * 0.9), drag: c.drag ?? 1 });
+}
+export function lieOf(terrain, p, c, eff = {}) { const s = terrain.surface(p.x, p.z); let k = GROUND[s].lie; if (s === S.SAND && c.sand) k = c.sand; if (s === S.ROUGH) k = 1 - (1 - k) / (eff.rough ?? 1); if (c.model === 'driver' && s !== S.TEE && s !== S.FAIR) k -= 0.05; return k; }
+export const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+export const puttRange = (d) => PUTT_RANGES.find((r) => r * YD > d * 1.25) || PUTT_RANGES.at(-1);
+// 風で流される分だけ向きをずらし、狙った線の上に落とす
+export function windFix(terrain, wind, pin, from, s, eff) { if (CLUB[s.club].putter) return 0; const sim = new Sim(terrain, { wind, pin }); let f = 0; for (let i = 0; i < 4; i++) { const b = sim.run(shoot(terrain, from, { ...s, dir: s.dir + f }, eff), null, 6, 'land'), q = b.land || b, off = Math.atan2(q.z - from.z, q.x - from.x) - s.dir; if (Math.abs(off) < 0.002) break; f = clamp(f - off, -0.6, 0.6); } return f; }
+// 目標までの距離に合う強さ（届かなければ 1）
+export function powerFor(terrain, wind, from, s, goal, eff, { stopAt = true, fix = false } = {}) {
+  const sim = new Sim(terrain, { wind }), c = CLUB[s.club], D = dist(from, goal), cd = Math.cos(s.dir), sd = Math.sin(s.dir), get = (p) => { const q = { ...s, power: p }; if (fix) q.dir += windFix(terrain, wind, null, from, q, eff); const b = sim.run(shoot(terrain, from, q, eff), null, 6, stopAt ? null : 'land'), e = (!stopAt && b.land) || b; return (e.x - from.x) * cd + (e.z - from.z) * sd; };
+  let a = 0.02, z = 1; const goalD = D + (c.putter ? 0.25 : 0); if (get(1) < goalD) return 1; for (let i = 0; i < 9; i++) { const m = (a + z) / 2; get(m) < goalD ? (a = m) : (z = m); } return (a + z) / 2;
+}
+// 距離だけで選ぶ（アシストあり・なし）
+export function clubByDistance(terrain, from, pin) { const s = terrain.surface(from.x, from.z), d = dist(from, pin) / YD; if (s === S.GREEN) return 'pt'; const L = CLUB_LIST.filter((c) => !c.putter && !c.special); if (s === S.TEE && d > 190) return '1w'; const ok = L.filter((c) => c.carry * lieOf(terrain, from, c) >= d * 0.97 && !(c.model === 'driver' && s === S.SAND)); return (ok.at(-1) || L.find((c) => (s === S.TEE || s === S.FAIR ? true : c.model !== 'driver')) || L[0]).id; }
+// 実際に飛ばしてみて選ぶ（初心者モード）。池・OB・バンカーを避け、ピンにいちばん近づくものを選ぶ
+export function clubBySim(terrain, wind, from, pin, dir, eff) {
+  const s = terrain.surface(from.x, from.z); if (s === S.GREEN) return { club: 'pt', power: null }; let best = null; const sim = new Sim(terrain, { wind });
+  for (const c of CLUB_LIST) { if (c.putter || c.special || (c.model === 'driver' && s === S.SAND)) continue; const q = { club: c.id, dir, power: 1 }; q.power = powerFor(terrain, wind, from, q, pin, eff); if (q.power < 0.6 && c.id !== 'sw') continue; q.dir += windFix(terrain, wind, null, from, q, eff);
+    for (const p of q.power < 1 ? [q.power] : [1, 0.9]) { const b = sim.run(shoot(terrain, from, { ...q, power: p }, eff)), bad = b.end === S.WATER || b.end === S.OB ? 200 : b.end === S.SAND ? 25 : b.end === S.ROUGH ? 6 : 0, v = dist(b, pin) + bad - p * 6; if (!best || v < best.v) best = { club: c.id, power: p, v }; } }
+  return best || { club: 'sw', power: 0.3 };
+}

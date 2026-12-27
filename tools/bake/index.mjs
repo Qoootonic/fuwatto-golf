@@ -2,7 +2,7 @@
 //         npm run bake -- hair     … 名前に hair を含む部品だけ作り直す（残りはキャッシュ）
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
-import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { serialize, deserialize } from 'node:v8';
 import { makeBody } from './body.mjs';
 import { makeGarments, normals } from './garments.mjs';
@@ -102,6 +102,13 @@ if (!isMainThread) {
     const c = context(g), parts = Object.keys(c.list).flatMap((n) => deserialize(readFileSync(`${CACHE}${g}.${n}.bin`)));
     const springs = {}; for (const p of parts) for (const k in p.springs || {}) springs[p.name + '.' + k] = { ...p.springs[k], parent: p.springs[k].parent === 'head' ? 'head' : p.name + '.' + p.springs[k].parent };
     for (const p of parts) if (p.springs) p.weights = p.weights.map((w) => Object.fromEntries(Object.entries(w).map(([k, v]) => [k === 'head' ? k : p.name + '.' + k, v])));
-    await writeGLB(`${ROOT}public/models/${g}.glb`, { rig: c.b?.rig, parts, springs, extras: g === 'clubs' ? { lie: LIE } : { gender: g, armO: c.b.armO,  covers: c.covers.map((p) => p.name), chin: c.b.cy, headH: c.b.S.headH, springTails: Object.fromEntries(Object.entries(springs).map(([k, v]) => [k, v.tail])) } });
+if (g === 'clubs') { await writeGLB(`${ROOT}public/models/clubs.glb`, { parts, springs, extras: { lie: LIE } }); continue; }
+    // 体と骨は _core.glb、服や髪は 1 品ずつ別のファイル。使うものだけ読み込める
+    const dir = `${ROOT}public/models/${g}/`, base = (p) => p.name.split('__')[0], CORE = /^(body|hand|head|buckle)$/, names = [...new Set(parts.map(base).filter((n) => !CORE.test(n)))], common = { rig: c.b.rig, springs };
+    mkdirSync(dir, { recursive: true }); for (const f of readdirSync(dir)) if (/\.glb$/.test(f) && f !== '_core.glb' && !names.includes(f.slice(0, -4))) rmSync(dir + f);
+    const extras = { gender: g, parts: names, armO: c.b.armO, covers: c.covers.map((p) => p.name), chin: c.b.cy, headH: c.b.S.headH, springTails: Object.fromEntries(Object.entries(springs).map(([k, v]) => [k, v.tail])) };
+    let sum = (await writeGLB(dir + '_core.glb', { ...common, parts: parts.filter((p) => CORE.test(p.name)), extras })).bytes;
+    for (const n of names) sum += (await writeGLB(dir + n + '.glb', { ...common, parts: parts.filter((p) => base(p) === n), bare: true, quiet: true })).bytes;
+    console.log(`${g}: ${names.length} 品 ${(sum / 1048576).toFixed(1)} MB`);
   }
 }

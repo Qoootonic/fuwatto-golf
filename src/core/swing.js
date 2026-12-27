@@ -175,6 +175,8 @@ export class Swinger {
     // 腕とクラブ（届かない分は手元を肩へ寄せる）
     const fr = Swinger.frame(a, pl, put ? 0 : 1), cq = basis(fr.F, fr.D.clone().negate(), fr.F.clone().cross(fr.D.clone().negate()));
     this.hold(s, H, cq, this.poles(k, t0, T));
+    // 外から入れたモデルは頭と肩の比率がまちまちなので、手が頭へ近づきすぎたら手元ごと離す
+    if (this.headR && !put) for (let i = 0; i < 4; i++) { r.fk(); const v = V(0, 0, 0); for (const S of ['left', 'right']) { const d = r.p[S + 'Hand'].clone().sub(r.p.head), l = d.length() || 1; if (l < this.headR) v.addScaledVector(d, (this.headR - l) / l); } if (v.length() < 5e-4) break; H.add(v); this.hold(s, H, cq, this.poles(k, t0, T)); }
     r.fk(); this.fingers('left', s.curl.left); this.fingers('right', s.curl.right); r.fk();
     return { phase: this.phase(T, t0), H, cq };
   }

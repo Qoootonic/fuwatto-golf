@@ -92,7 +92,7 @@ export function makeGarments(b) {
   }
 
   // ズボン
-  function pants({ hem, off, hemOff, belt = true, cuff = 0, wr = 0.0013 }) {
+  function pants({ hem, off, hemOff, belt = true, cuff = 0, wr = 0.0013, wall = 0.0058 }) {
     const lo = (y) => mix(hemOff, off, ss(hem, Math.min(hem + 0.42, b.crotch), y));
     const gusset = ellipsoid([0, b.crotch + 0.012, -0.01], [0.04, 0.034, 0.08]);
     const f = (x, y, z) => {
@@ -102,7 +102,7 @@ export function makeGarments(b) {
       if (y < b.crotch) d = smax(d, 0.0016 - A(x), 0.004);
       d = smin(d, gusset(x, y, z), 0.04); // 股の当て布（脚の間に穴を開けない）
       d = smax(d, hem - y, 0.004);
-      const inner = b.leg(x, y, z, lo(y) - 0.0058);
+      const inner = b.leg(x, y, z, lo(y) - wall);
       if (y < hem + 0.05) d = smax(d, -Math.max(inner, y - hem - 0.035), 0.0015);
       if (cuff) d = Math.min(d, Math.max(b.leg(x, y, z, lo(y) + 0.003), -b.leg(x, y, z, lo(y) - 0.003), y - hem - cuff, hem - y));
       const wb = Math.max(yB - 0.032 - y, y - yB - 0.002);
@@ -377,6 +377,25 @@ export function makeGarments(b) {
     mk('sun', (u, v) => smax(A(u) - 0.0305 + 0.18 * Math.max(0, -v), A(v) - 0.022, 0.014), { solid: true });
     const eb = b.earC || [0.085, cy + 0.075, -0.01]; const drop = (x, y, z) => { const a = A(x) - (eb[0] + 0.003), q = y - eb[1] + 0.0235, w = z - eb[2] - 0.004; return Math.min(sphere([0, 0, 0], 0.0028)(a, q, w), capsule([0, 0, 0], [0.0008, -0.012, 0], 0.0007)(a, q, w), ellipsoid([0.0012, -0.0185, 0], [0.0056, 0.0072, 0.0056])(a, q, w)); };
     P.push({ name: 'acc_earring', f: drop, bounds: { min: [-0.12, eb[1] - 0.065, eb[2] - 0.02], max: [0.12, eb[1] + 0.0, eb[2] + 0.03] }, res: 0.0009, error: 0.00006, w: hatW, uv: (x, y) => [x, y, 0, 0.64], zone: (x, y) => [eb[1] - 0.0345 - y > 0 ? 0.02 : -0.02, FAR] }); }
+  // ── あとから足した服（番号がずれないよう、必ず最後に足す） ──
+  { // 長袖のボタンシャツ。すそは外に出す
+    const yS = yB - 0.075, s0 = top({ off: 0.007, ease: 0.008, tS: tL, sOff: (t) => 0.0072 + (F ? 0.0045 : 0.005) * ss(0, 0.12, t) - 0.0042 * ss(tL - 0.07, tL - 0.03, t), hem: yS, blouse: false, wr: 0.0014, cuff: 0.004, extra: (d, x, y, z) => { const t = b.armT(x, y, z), cf = Math.max(tL - 0.042 - t, b.arm(x, y, z) - 0.05); return d - 0.0014 * ss(0.0012, -0.0012, placketB(0, 9, 0.013)(x, y, z)) - 0.0016 * ss(0.0015, -0.0015, cf); } });
+    const n = 7, by = Array.from({ length: n }, (_, i) => cut(0.05) - 0.035 - i * (cut(0.05) - 0.035 - yS - 0.05) / (n - 1)), bt = by.map((y) => ellipsoid([0, y, surfZ(s0, 0, y) + 0.0006], [0.0042, 0.0042, 0.0016]));
+    const bd = standCollar(F ? 0.019 : 0.023, { off: 0.0046, flare: 0.0008 }); P.push({ name: 'top_shirt', f: (x, y, z) => { let d = smin(s0(x, y, z), smax(bd(x, y, z), z > 0 ? 0.004 - A(x) : -FAR, 0.002), 0.004); if (A(x) < 0.03 && z > 0) for (const q of bt) d = Math.min(d, q(x, y, z)); return d; }, cover: s0, bounds, uv: uvTop, zone: (x, y, z) => { const t = b.armT(x, y, z); return [Math.max(tL - 0.04 - t, b.arm(x, y, z) - 0.05), z < 0 ? FAR : Math.min(...by.map((q) => len(x, y - q) - 0.0046))]; }, sub: [{ name: 'top_shirt__collar', mesh: () => collar(s0) }] });
+  }
+  { // 前を開けて着る、立ち襟のジャケット
+    const yJ = yB - 0.12, jk0 = top({ off: 0.0142, ease: 0.024, tS: tL + 0.004, sOff: (t) => (F ? 0.0155 : 0.0157) + 0.0045 * Math.sin(clamp(t / tL, 0, 1) * Math.PI) + 0.002 * ss(tL - 0.05, tL, t), hem: yJ, blouse: false, wr: 0.0026, cuff: 0.0066 }), jc = standCollar(F ? 0.036 : 0.044, { off: 0.0165, flare: 0.012 });
+    const op = (x, y, z) => (z > -0.02 ? 0.05 * sx + 0.02 * ss(yB + 0.2, yJ, y) - A(x) : -FAR), rag = (x, y, z) => { const t = b.armT(x, y, z); return A(t - 0.035 - (cutX(x, z) - y) * 0.1) - 0.0016; }; // 前の開きと、肩の縫い目
+    const pk = (x, y, z) => (z > 0.02 ? A(len((A(x) - 0.115 * sx) * 0.9 - (y - yJ - 0.075) * 0.35, Math.max(0, A(y - yJ - 0.075) - 0.042))) - 0.0022 : FAR);
+    P.push({ name: 'outer_jacket', f: (x, y, z) => smax(smin(jk0(x, y, z), jc(x, y, z), 0.008), op(x, y, z), 0.004) - 0.0016 * ss(-0.016, -0.013, op(x, y, z)) + 0.0012 * ss(0.002, -0.001, pk(x, y, z)), cover: (x, y, z) => Math.max(jk0(x, y, z), op(x, y, z), y - cutX(x, z) + 0.004), shell: [(x, y, z) => Math.min(jk0(x, y, z), FAR), 0.0088], res: 0.0025, bounds, uv: uvTop, zone: (x, y, z) => { const t = b.armT(x, y, z), arm = Math.max(tL - 0.024 - t, b.arm(x, y, z) - 0.05); return [Math.min(arm, y - yJ - 0.022, y - cut(z) - 0.01 > 0 && b.arm(x, y, z) > 0.02 ? -0.01 : FAR), Math.min(A(op(x, y, z) + 0.0115) - 0.0022, pk(x, y, z))]; } });
+  }
+  { // すその広いパンツ
+    const wd = pants({ hem: F ? 0.075 : 0.07, off: 0.012, hemOff: F ? 0.042 : 0.047, wr: 0.0014, wall: 0.0105 }); P.push({ name: 'bottom_wide', f: wd, bounds: legBounds(0.06), uv: uvLeg, zone: (x, y, z) => [Math.max(Math.min(pocket(x, y, z), side(x, y, z) - 0.0012), y - yB + 0.033), beltZ(x, y)] });
+  }
+  if (F) { // ベルトつきの水着ワンピース（スポーツタイプの形に、細いベルトと角の丸いバックル）
+    const base = P.find((p) => p.name === 'top_onepiece'), yW = yB + 0.045, bf = b.torsoAt(yW)[3] + b.torsoAt(yW)[1], ring = (x, y, z) => smax(b.torso(x, y, z, 0.0078), A(y - yW) - 0.0125, 0.0025), ob = box([0, yW, bf + 0.007], [0.019, 0.0165, 0.0032], 0.003), ib = box([0, yW, bf + 0.0085], [0.0115, 0.0092, 0.006], 0.002), bk = (x, y, z) => smax(ob(x, y, z), -ib(x, y, z), 0.001), on = (x, y, z) => Math.min(ring(x, y, z), z > 0 ? bk(x, y, z) : FAR);
+    P.push({ ...base, name: 'top_onepiece_belt', f: (x, y, z) => Math.min(base.f(x, y, z), on(x, y, z)), cover: base.f, shell: [(x, y, z) => (on(x, y, z) < 0.003 ? 0 : base.shell[0](x, y, z)), 0.0058], zone: (x, y, z) => [Math.min(base.zone(x, y, z)[0], z > 0 && bk(x, y, z) < 0.0012 ? -0.01 : FAR), z > 0 && bk(x, y, z) < 0.0012 ? FAR : Math.min(FAR, ring(x, y, z) - 0.0012)] });
+  }
   return { parts: P, hp, hatO, yB, cut, cutX };
 }
 

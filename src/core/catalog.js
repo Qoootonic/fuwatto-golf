@@ -2,9 +2,9 @@
 export const SLOTS = {
   hair: { label: '髪型', items: { female: { pony: 'ポニーテール', long: 'ロング', bob: 'ボブ', wave: 'ゆるウェーブ', twin: 'ツインテール', braid: 'おさげ', bun: 'お団子', short: 'ショート' }, male: { short: 'ショート', center: 'センターパート', tied: '後ろ結び', wolf: 'ウルフ', buzz: 'ベリーショート', curl: 'パーマ' } } },
   hat: { label: '帽子', none: true, items: { visor: 'サンバイザー', cap: 'キャップ', bucket: 'バケットハット', beret: 'ベレー帽', straw: '麦わら帽子', band: 'ヘアバンド', ribbon: 'リボン', neko: 'ねこ耳', flower: '花の髪飾り' } },
-  top: { label: 'トップス', none: { male: true }, items: { female: { polo: '半袖ポロ', tee: 'Tシャツ', sleeveless: 'ノースリーブポロ', mock: '長袖モックネック', onepiece: '水着ワンピース', swimtop: 'スポーツ水着トップ', bikini: 'ビキニ', bikini_tie: 'ひも結びビキニ', frill: 'フリルビキニ', resort: 'リゾートビキニ' }, male: { polo: '半袖ポロ', tee: 'Tシャツ', sleeveless: 'ノースリーブポロ', mock: '長袖モックネック' } } },
-  outer: { label: '上着', none: true, items: { vest: 'ニットベスト', cardigan: 'カーディガン', blouson: 'ブルゾン' } },
-  bottom: { label: 'ボトムス', none: { female: 'onepiece' }, items: { female: { skirt: 'プリーツスカート', flare: 'フレアスカート', midi: 'ロングスカート', shorts: 'ショートパンツ', pants: 'ロングパンツ', swim: '水着ボトム', bikini: 'リボンビキニ', bikini_tie: 'ひも結びビキニ', resort: 'フリルスカート水着', pareo: 'パレオ', surf: 'サーフパンツ' }, male: { pants: 'ロングパンツ', shorts: 'ハーフパンツ', cropped: 'クロップドパンツ', surf: 'サーフパンツ' } } },
+  top: { label: 'トップス', none: { male: true }, items: { female: { polo: '半袖ポロ', tee: 'Tシャツ', sleeveless: 'ノースリーブポロ', mock: '長袖モックネック', shirt: 'ボタンシャツ', onepiece: '水着ワンピース', onepiece_belt: 'ベルトつき水着', swimtop: 'スポーツ水着トップ', bikini: 'ビキニ', bikini_tie: 'ひも結びビキニ', frill: 'フリルビキニ', resort: 'リゾートビキニ' }, male: { polo: '半袖ポロ', tee: 'Tシャツ', sleeveless: 'ノースリーブポロ', mock: '長袖モックネック', shirt: 'ボタンシャツ' } } },
+  outer: { label: '上着', none: true, items: { vest: 'ニットベスト', cardigan: 'カーディガン', blouson: 'ブルゾン', jacket: 'オープンジャケット' } },
+  bottom: { label: 'ボトムス', none: { female: /^onepiece/ }, items: { female: { skirt: 'プリーツスカート', flare: 'フレアスカート', midi: 'ロングスカート', shorts: 'ショートパンツ', pants: 'ロングパンツ', wide: 'ワイドパンツ', swim: '水着ボトム', bikini: 'リボンビキニ', bikini_tie: 'ひも結びビキニ', resort: 'フリルスカート水着', pareo: 'パレオ', surf: 'サーフパンツ' }, male: { pants: 'ロングパンツ', wide: 'ワイドパンツ', shorts: 'ハーフパンツ', cropped: 'クロップドパンツ', surf: 'サーフパンツ' } } },
   socks: { label: '靴下', none: true, items: { short: 'ショート', crew: 'クルー', high: 'ハイソックス' } },
   shoes: { label: '靴', items: { saddle: 'サドルシューズ', sporty: 'スポーティ', hicut: 'ハイカット', slide: 'ビーチサンダル' } },
   glove: { label: 'グローブ', none: true, items: { on: '左手グローブ' } },
@@ -15,13 +15,13 @@ export const FRINGE_OF = { bob: 'full', wave: 'sweepr', twin: 'full', braid: 'pa
 export const items = (slot, gender) => SLOTS[slot].items[gender] || SLOTS[slot].items;
 export const SKINS = { 色白: '#ffece3', 標準: '#ffe3d3', ナチュラル: '#f6cfb4', 小麦色: '#e2aa7e', 日焼け: '#c88c62', 褐色: '#9a6446', ダーク: '#6f4634' };
 export const isSwim = (id) => /onepiece|swimtop|bikini|frill|resort|flower|^swim$|pareo|surf|slide/.test(id);
-export const canNone = (slot, o, gender) => { const n = SLOTS[slot].none; return n === true || (n?.[gender] === true) || (!!n?.[gender] && o.top?.id === n[gender]); };
+export const canNone = (slot, o, gender) => { const n = SLOTS[slot].none; return n === true || (n?.[gender] === true) || (n?.[gender] instanceof RegExp && n[gender].test(o.top?.id)); };
 // 組み合わせの決まり: 水着ボトムは上下セットの水着トップとだけ。ワンピース以外ではボトムスを省けない
 export function tidy(o, gender) {
   if (gender === 'female') {
     const two = /swimtop|bikini|frill|resort/.test(o.top?.id);
-    if (/^(swim|bikini|bikini_tie|resort)$/.test(o.bottom?.id) && !two) o.bottom = o.top?.id === 'onepiece' ? null : { ...o.bottom, id: 'shorts' };
-    if (!o.bottom && o.top?.id !== 'onepiece') o.bottom = two ? { ...o.top, id: { swimtop: 'swim', resort: 'resort', bikini_tie: 'bikini_tie' }[o.top.id] || 'bikini' } : L('shorts', '#ffffff', '#4cb4ff');
+    if (/^(swim|bikini|bikini_tie|resort)$/.test(o.bottom?.id) && !two) o.bottom = /^onepiece/.test(o.top?.id) ? null : { ...o.bottom, id: 'shorts' };
+    if (!o.bottom && !/^onepiece/.test(o.top?.id)) o.bottom = two ? { ...o.top, id: { swimtop: 'swim', resort: 'resort', bikini_tie: 'bikini_tie' }[o.top.id] || 'bikini' } : L('shorts', '#ffffff', '#4cb4ff');
   }
   return o;
 }
@@ -45,6 +45,7 @@ export const CHARACTERS = {
     'サマービキニ': { hair: L('long', '#4a5bd8', '#93b4ff'), hat: L('visor', '#ffffff', '#ff4f5e', '#ffd23c'), top: L('bikini', '#ff4f5e', '#ffffff', '#ffffff', 'dot', '#ffffff'), outer: null, bottom: L('bikini', '#ff4f5e', '#ffffff', '#ffffff', 'dot', '#ffffff'), socks: null, shoes: L('slide', '#ffffff', '#ff4f5e'), glove: L('on', '#ffffff', '#ff4f5e'), extra: '#ffffff' },
     'リゾートビーチ': { hair: L('pony', '#2b2436', '#7a6fa8'), hat: L('flower', '#ffffff', '#ff6fa8', '#ffe9a8'), top: L('resort', '#ffffff', '#27346e', '#9aa6bd'), outer: null, bottom: L('resort', '#ffffff', '#27346e', '#9aa6bd'), socks: null, shoes: L('slide', '#ffffff', '#27346e'), glove: L('on', '#ffffff', '#27346e'), extra: '#ffffff' },
     'コーラルビーチ': { hair: L('bun', '#6b3f34', '#c98a5e', '#ff8f86'), fringe: 'sweep', hat: null, top: L('bikini_tie', '#ff8f86', '#f0675f', '#ffffff'), outer: null, bottom: L('bikini_tie', '#ff8f86', '#f0675f', '#ffffff'), socks: null, shoes: L('slide', '#ffffff', '#f0675f', '#ffffff'), glove: L('on', '#ffffff', '#f0675f'), extra: '#f0675f' },
+    '千鳥マリン': { hair: L('long', '#2b2436', '#6a6f8c'), fringe: 'sweep', hat: L('flower', '#dff1ff', '#8fc7ea', '#ffe9a8'), top: L('onepiece_belt', '#f4f8fc', '#ffffff', '#a9d6f2', 'hound', '#2f6fa8'), outer: null, bottom: null, socks: null, shoes: L('slide', '#ffffff', '#2f6fa8'), glove: L('on', '#ffffff', '#2f6fa8'), acc: L('earring', '#ffffff', '#ffffff'), extra: '#a9d6f2' },
     'フリルサマー': { hair: L('bob', '#ffcf4a', '#fff0a8'), hat: L('bucket', '#ffffff', '#4cb4ff', '#ffd23c'), top: L('frill', '#7cc8ff', '#ffffff', '#ffffff'), outer: null, bottom: L('bikini', '#7cc8ff', '#ffffff', '#ffffff'), socks: null, shoes: L('slide', '#ffffff', '#4cb4ff'), glove: L('on', '#ffffff', '#4cb4ff'), extra: '#ffd23c' } } },
   ren: { name: 'レン', gender: 'male', age: '27歳', model: 'male', eye: '#c9701c', skin: '#ffd8bb', presets: {
     'サンライズ': { hair: L('short', '#f2a72e', '#ffe08a'), hat: null, top: L('polo', '#ffffff', '#ff6a2b', '#ff6a2b', 'none'), outer: L('blouson', '#ffffff', '#ff6a2b', '#1d2f6f'), bottom: L('pants', '#24408f', '#ffffff', '#ffffff'), socks: L('short', '#ffffff'), shoes: L('sporty', '#ffffff', '#ff6a2b', '#24408f'), glove: L('on', '#ffffff', '#24408f'), extra: '#24408f' },
@@ -52,5 +53,6 @@ export const CHARACTERS = {
     'クラブハウス': { hair: L('center', '#7a4a35', '#d79a6b'), hat: null, top: L('polo', '#ffffff', '#1b6b5a', '#1b6b5a'), outer: L('vest', '#1b8a6f', '#fff2cf', '#ffcf5a', 'argyle', '#0f5f4d', '#fff2cf'), bottom: L('shorts', '#f3e6cc', '#c49a5a', '#8a4b2a'), socks: L('high', '#ffffff', '#1b8a6f'), shoes: L('saddle', '#ffffff', '#8a4b2a', '#ffffff'), glove: L('on', '#ffffff', '#1b8a6f'), extra: '#1b8a6f' },
     'ナイトブルー': { hair: L('tied', '#3f6fe0', '#a7d4ff'), hat: null, top: L('mock', '#1c2140', '#46d5ff', '#46d5ff'), outer: null, bottom: L('cropped', '#ffffff', '#46d5ff', '#1c2140'), socks: L('short', '#1c2140'), shoes: L('hicut', '#ffffff', '#46d5ff', '#ffffff'), glove: L('on', '#1c2140', '#46d5ff'), extra: '#46d5ff' },
     'トロピカル': { hair: L('short', '#d8403a', '#ffb08a'), hat: L('cap', '#ffffff', '#ff4f5e', '#ff4f5e'), top: L('polo', '#ff5a63', '#ffffff', '#ffffff', 'stripe', '#ffffff'), outer: null, bottom: L('shorts', '#2b3a78', '#ffffff', '#ffffff', 'none'), socks: L('crew', '#ffffff', '#ff4f5e'), shoes: L('sporty', '#ffffff', '#2b3a78', '#ff4f5e'), glove: L('on', '#ffffff', '#ff4f5e'), extra: '#ff4f5e' },
+    'シティウォーク': { hair: L('curl', '#2a211f', '#6b4c3a'), hat: null, top: L('shirt', '#fbf7ee', '#fbf7ee', '#fbf7ee', 'multi', '#c98f3c', '#2f5f8a'), outer: L('jacket', '#7a5236', '#64412a', '#d9c39a'), bottom: L('wide', '#f3eee0', '#dcd3bd', '#2a211f'), socks: L('short', '#1c1a1f'), shoes: L('saddle', '#1f1d22', '#1f1d22', '#121114'), glove: L('on', '#ffffff', '#7a5236'), extra: '#2a211f' },
     'サーフデイ': { hair: L('short', '#f2a72e', '#ffe08a'), hat: null, top: null, outer: null, bottom: L('surf', '#1f74ff', '#ffffff', '#ffd23c', 'none'), socks: null, shoes: L('slide', '#1c2140', '#ffd23c'), glove: L('on', '#ffffff', '#1f74ff'), extra: '#24408f' } } },
 };

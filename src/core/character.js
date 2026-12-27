@@ -6,7 +6,8 @@ import { Face, FACE_RECT } from './face.js';
 import { toon, setPattern } from './materials.js';
 import { buildClub } from './clubs.js';
 import { CLUBS } from './clubspec.js';
-import { loadBuiltin, gltf } from './loader.js';
+import { loadBuiltin, loadPart, gltf } from './loader.js';
+import { autoRig } from './autorig.js';
 import { CHARACTERS, FRINGE_OF, tidy } from './catalog.js';
 import { faceParams } from './looks.js';
 import { SHAPE, DEFAULT_SHAPE, deform, deformHead, Follow } from './shape.js';
@@ -22,6 +23,8 @@ class Base {
     const m = this.sw.mount(id, CLUBS[id]); this.club.position.copy(m.p); this.club.quaternion.copy(m.q);
     this.h.socket.left.add(this.club); // 左手の骨に付ける
   }
+  isClub(o) { while (o) { if (o === this.club) return true; o = o.parent; } return false; }
+  async ready() {}
   get spec() { return CLUBS[this.clubId]; }
   get duration() { return this.sw.duration(this.clubId, this.spec); }
   get ball() { return this.sw.setup(this.clubId, this.spec).ball; }
@@ -32,10 +35,11 @@ class Base {
 }
 
 export class Character extends Base {
-  static async load(id, heads, onProgress) { const c = new Character(id, heads); await c.init(onProgress); return c; }
-  async init(onProgress) {
+  // data を渡すと、最初からその姿で読み込む（余計な服を読まない）
+  static async load(id, heads, onProgress, data) { const c = new Character(id, heads); await c.init(onProgress, data); return c; }
+  async init(onProgress, data) {
     const def = (this.def = CHARACTERS[this.id]); this.gender = def.gender; this.name = def.name; this.builtin = true;
-    const { scene, meshes, extras } = await loadBuiltin(def.model, onProgress); this.meshes = meshes; this.extras = extras;
+    const { scene, meshes, extras } = await loadBuiltin(def.model + '/_core', (e) => onProgress?.(e.total ? 0.3 * e.loaded / e.total : 0.15)); this.meshes = meshes; this.extras = extras; this.scene3 = scene; this.onProgress = onProgress; this.have = new Set(); this.lost = new Set();
     this.bones = {}; scene.traverse((o) => { if (o.isBone) this.bones[o.userData.name || o.name] = o; });
     this.springs = new Springs(extras.springTails, (n) => this.bones[n] || this.bones[THREE.PropertyBinding.sanitizeNodeName(n)]);
     this.bind(new Humanoid(scene)); this.shape = { ...DEFAULT_SHAPE };
@@ -43,15 +47,32 @@ export class Character extends Base {
     const F = def.gender === 'female';
     this.face = new Face({ gender: def.gender, eye: def.eye, skin: def.skin, headK: extras.headH / 0.252, lash: '#2b1d2e', brow: '#6b3a4a' });
     this.skin = toon({ kind: 'skin', color: def.skin, a: '#eef1f8' }); this.headMat = toon({ kind: 'skin', color: def.skin, face: this.face.tex.open, faceRect: FACE_RECT(extras.chin) });
-    for (const n in meshes) { const m = meshes[n]; m.visible = false; m.castShadow = m.receiveShadow = true; m.userData.index = m.geometry.index; const c = m.geometry.attributes._cover; m.userData.cover = c ? Uint32Array.from({ length: c.count }, (_, i) => c.getX(i)) : null; m.geometry.deleteAttribute('_cover'); const hat = m.geometry.attributes._hat; if (hat) { m.userData.pos = [m.geometry.attributes.position, hat]; m.geometry.deleteAttribute('_hat'); } if (!m.geometry.attributes.uv) m.geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(m.geometry.attributes.position.count * 2), 2)); }
+    for (const n in meshes) this.prep(meshes[n]);
     meshes.body.material = meshes.hand.material = this.skin; meshes.head.material = this.headMat; meshes.head.receiveShadow = true;
     this.headMat.userData.u.uAoAmt.value = 0.6; { const G = SHAPE[def.gender], A = (G.arm = extras.armO); if (!F) G.armL = 0.522; for (const m of [this.skin, this.headMat]) { m.userData.u.uJoint.value.set(F ? 0.485 : 0.52, A[0], A[1], F ? 0.245 : 0.272); m.userData.u.uNavel.value = F ? 1.022 : 1.09; } }
     this.mats = {}; for (const s of ['hair', 'hat', 'top', 'outer', 'bottom', 'socks', 'shoes', 'glove', 'acc']) this.mats[s] = toon({ kind: KIND[s] || 'cloth', double: s === 'bottom' || s === 'hair' });
     this.collarMat = toon({ kind: 'cloth' }); this.tieMat = toon({ kind: 'cloth' }); this.metal = toon({ kind: 'metal', color: '#ffe3a0' }); if (meshes.buckle) meshes.buckle.material = this.metal;
     const J = { value: this.jig.out }, A = { value: new THREE.Vector2(def.gender === 'female' ? SHAPE.female.bustX : 0, SHAPE.female.bustY) }, W = (this.uTime = { value: 0 }); for (const m of [this.skin, this.headMat, this.collarMat, ...Object.values(this.mats)]) Object.assign(m.userData.u, { uJig: J, uJigAt: A, uFlow: { value: this.flow.out }, uTime: W });
-    this.outfit = {}; this.preset(Object.keys(def.presets)[0]);
-    this.blink = 2; this.expr = 'open';
+    this.blink = 2; this.expr = 'open'; this.outfit = {}; if (data) { this.look = data.look; this.apply(data); } else this.preset(Object.keys(def.presets)[0]);
+    await this.ready(); this.onProgress = null;
   }
+  prep(m) {
+    m.visible = false; m.castShadow = m.receiveShadow = true; m.userData.index = m.geometry.index; const c = m.geometry.attributes._cover; m.userData.cover = c ? Uint32Array.from({ length: c.count }, (_, i) => c.getX(i)) : null; m.geometry.deleteAttribute('_cover'); const hat = m.geometry.attributes._hat; if (hat) { m.userData.pos = [m.geometry.attributes.position, hat]; m.geometry.deleteAttribute('_hat'); } if (!m.geometry.attributes.uv) m.geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(m.geometry.attributes.position.count * 2), 2));
+  }
+  // 着ているものに必要な部品のうち、まだ読んでいないもの
+  missing() { const O = this.outfit, n = Object.keys(this.mats).map((s) => this.meshName(s)); if (this.gender === 'female') n.push('hairf_' + O.fringe); return n.filter((k) => k && this.extras.parts.includes(k) && !this.have.has(k) && !this.lost.has(k)); }
+  async fetchParts(list) {
+    let k = 0; await Promise.all(list.map(async (n) => {
+      try {
+        const body = this.meshes.body; for (const { name, geometry } of await loadPart(this.gender, n)) { const m = new THREE.SkinnedMesh(geometry, this.skin); m.name = name; m.userData.name = name; m.frustumCulled = false; m.bind(body.skeleton, body.bindMatrix); body.parent.add(m); this.meshes[name] = m; this.prep(m); }
+        this.have.add(n);
+      } catch (e) { this.lost.add(n); console.error('部品を読めませんでした', n, e); }
+      this.onProgress?.(0.3 + (0.7 * ++k) / list.length);
+    }));
+  }
+  // 服の読み込みがすべて終わるまで待つ
+  async ready() { while (this.pending) await this.pending; }
+  dispose() { this.root.removeFromParent(); this.club?.userData.dispose(); const done = new Set(); this.root.traverse((o) => { if (o.isMesh) { if (!done.has(o.geometry) && !this.isClub(o)) o.geometry.dispose(); done.add(o.geometry); for (const m of [].concat(o.material)) m.dispose(); } if (o.isSkinnedMesh) o.skeleton.dispose(); }); this.face?.dispose?.(); }
   get heightCm() { return Math.round(this.shape.height || SHAPE[this.gender].base); }
   setShape(s) { // 身長: 標準の体格で動きを計算し、クラブごと拡大縮小する（握りと構えが崩れない）
     Object.assign(this.shape, s); const k = this.heightCm / SHAPE[this.gender].base;
@@ -63,13 +84,15 @@ export class Character extends Base {
   apply(d) { this.presetName = null; this.outfit = JSON.parse(JSON.stringify(d.outfit)); this.look = JSON.parse(JSON.stringify(d.look)); this.setShape({ ...DEFAULT_SHAPE, ...d.shape }); }
   meshName(slot) { const o = this.outfit[slot]; return o ? (slot === 'glove' ? 'glove' : slot + '_' + o.id) : null; }
   refresh() { // 着せ替えの反映
-    const O = tidy(this.outfit, this.gender), M = this.meshes, G = SHAPE[this.gender]; for (const n in M) M[n].visible = false;
-    M.body.visible = M.hand.visible = M.head.visible = true; M.buckle.visible = !!O.bottom && !/swim|surf|pareo|bikini|resort/.test(O.bottom.id); const ty = faceParams(this.look); if (this.gender === 'female') { O.fringe ??= FRINGE_OF[O.hair.id] || 'sweep'; const f = M['hairf_' + O.fringe]; if (f) { f.visible = true; f.material = this.mats.hair; } } let mask = 0; const covers = this.extras.covers;
+    const O = tidy(this.outfit, this.gender), M = this.meshes, G = SHAPE[this.gender]; if (this.gender === 'female') O.fringe ??= FRINGE_OF[O.hair.id] || 'sweep';
+    if (this.pending) return; const need = this.missing(); if (need.length) { this.pending = this.fetchParts(need).then(() => { this.pending = null; this.refresh(); }); return; }
+    for (const n in M) M[n].visible = false;
+    M.body.visible = M.hand.visible = M.head.visible = true; M.buckle.visible = !!O.bottom && !/swim|surf|pareo|bikini|resort/.test(O.bottom.id); const ty = faceParams(this.look); if (this.gender === 'female') { const f = M['hairf_' + O.fringe]; if (f) { f.visible = true; f.material = this.mats.hair; } } let mask = 0; const covers = this.extras.covers;
     for (const s in this.mats) {
       const o = O[s], n = this.meshName(s); if (!o || !M[n]) continue; const m = M[n], mat = this.mats[s]; m.visible = true; m.material = mat; mat.color.set(o.c); mat.userData.u.uA.value.set(o.a); mat.userData.u.uB.value.set(o.b);
       if (o.p === 'grad') { const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const q = g.boundingBox, h = q.max.y - q.min.y; mat.userData.u.uGrad.value.set(q.min.y + h * 0.12, q.max.y - h * 0.12); }
       setPattern(mat, o.p, o.p1, o.p2, o.ps || 1); if (s === 'top' || s === 'outer') mat.userData.u.uArm.value.set(...this.extras.armO, /vest|sleeveless/.test(o.id) ? 0 : this.gender === 'male' ? 0.082 : 0.062); const bit = covers.indexOf(n); if (bit >= 0) mask |= 1 << bit;
-      const sub = M[n + '__collar']; if (sub && O.outer?.id !== 'blouson') { sub.visible = true; sub.material = this.collarMat; this.collarMat.color.set(o.a); this.collarMat.userData.u.uA.value.set(o.a); }
+      const sub = M[n + '__collar']; if (sub && !/blouson|jacket/.test(O.outer?.id)) { sub.visible = true; sub.material = this.collarMat; this.collarMat.color.set(o.a); this.collarMat.userData.u.uA.value.set(o.a); }
       const un = M[n + '__under']; if (un) { un.visible = true; un.material = mat; }
       const tie = M[n + '__tie']; if (tie) { tie.visible = true; tie.material = this.tieMat; this.tieMat.color.set(O.extra || '#ffffff'); }
     }
@@ -85,7 +108,7 @@ export class Character extends Base {
     // まばたきと表情
     this.blink -= dt; if (this.blink < -0.16) this.blink = 1.8 + Math.random() * 3.5; const bl = this.blink < 0 ? (this.blink > -0.04 || this.blink < -0.12 ? 'half' : 'closed') : null;
     const T = this.mode === 'swing' ? this.phase : ''; const e = /フィニッシュ/.test(T) ? 'happy' : /トップ|ダウン|タメ|インパクト/.test(T) ? 'focus' : /アドレス|テイク|静止|ハーフ/.test(T) ? 'down' : 'open';
-    this.setExpr(e === 'focus' ? e : bl || e);
+    this.setExpr(this.mood || (e === 'focus' ? e : bl || e));
     // 髪
     const P = this.h.p, W = (v) => v.clone().applyMatrix4(this.h.root.matrixWorld), k = this.extras.headH / 0.252; const cap = (a, b, r) => { const p = W(a), d = W(b).sub(p); return { p, d, a: 1, l2: d.lengthSq(), r: r * this.scale }; };
     const up = P.upperChest.clone().sub(P.chest), M = this.gender === 'male' ? 1.25 : 1;
@@ -101,8 +124,10 @@ export class Character extends Base {
 // 外部 GLB（AI で作ったモデルなど）。骨さえ入っていれば同じ動き・同じクラブが使える
 export class ExternalCharacter extends Base {
   static async load(url, heads, opt = {}) {
-    const c = new ExternalCharacter(opt.id || 'external', heads), g = await gltf.loadAsync(url); c.name = opt.name || '外部モデル'; c.gender = opt.gender || 'female';
-    g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
-    c.bind(new Humanoid(g.scene, { height: opt.height ?? 1.65, yaw: ((opt.yaw || 0) * Math.PI) / 180, bones: opt.bones })); return c;
+    const c = new ExternalCharacter(opt.id || 'external', heads), g = await gltf.loadAsync(url); c.name = opt.name || '外部モデル'; c.gender = opt.gender || 'female'; c.opt = opt;
+    let model = g.scene; if (opt.joints) model = autoRig(g.scene, opt); // 骨の無いモデルは、置いた目印から骨を入れる
+    model.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
+    c.bind(new Humanoid(model, opt.joints ? {} : { height: opt.height ?? 1.65, yaw: ((opt.yaw || 0) * Math.PI) / 180, bones: opt.bones })); c.rigged = !!opt.joints; c.sw.headR = 0.098 * (opt.height ?? 1.65); return c;
   }
+  dispose() { this.root.removeFromParent(); this.club?.userData.dispose(); this.root.traverse((o) => { if (o.isMesh && !this.isClub(o)) { o.geometry.dispose(); for (const m of [].concat(o.material)) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose(); } } }); }
 }

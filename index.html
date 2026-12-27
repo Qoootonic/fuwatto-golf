@@ -2,25 +2,17 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>ふわっとGOLF キャラ試着室</title>
-<meta name="claude:search" content="ふわっとGOLF のキャラクターとクラブの試作ビューア。3D の男女 2 人を回して眺め、髪型・帽子・服・靴・クラブを着せ替え、構えとスイングを再生・スロー・一時停止で確かめる。明るいアニメ調の 3D ゴルフゲーム。">
+<title>ふわっとGOLF</title>
+<meta name="claude:search" content="ブラウザで遊ぶ3Dゴルフゲーム「ふわっとGOLF」。山のコースでボールを打ち、池や傾斜グリーンを越えてカップインを目指す。3クリック・引っ張り・長押しの3つの操作と、初心者モードがある。試着室では髪・顔・服・体型を組み合わせてアニメ調のキャラを作り、そのままゲームで使える。">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#2f8df2">
-<link rel="stylesheet" href="./src/ui/style.css">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="./src/studio/style.css">
+<link rel="stylesheet" href="./src/game/style.css">
 </head>
 <body>
-<canvas id="view" aria-label="3D表示。ドラッグで回転、ピンチやホイールで拡大"></canvas>
-<header>
-  <h1>ふわっとGOLF<small>キャラとクラブの試着室</small></h1>
-  <div id="who" class="seg" role="group" aria-label="表示するキャラ"></div>
-</header>
-<div id="cams" role="group" aria-label="視点"></div>
-<div id="info" aria-live="polite"></div>
-<section id="panel">
-  <button id="fold" aria-label="パネルを開閉"></button>
-  <nav id="tabs" role="tablist"></nav>
-  <div id="body"></div>
-</section>
+<canvas id="view" aria-label="3D表示"></canvas>
+<div id="screen"></div>
 <div id="load"><div><b>ふわっとGOLF</b><p id="loadmsg">読み込み中…</p><i><u id="bar"></u></i></div></div>
 <script type="module" src="./src/main.js"></script>
 </body>

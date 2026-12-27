@@ -1,0 +1,31 @@
+// ゲームの物理とコースの点検（描画なし）
+import { COURSES } from '../../src/game/data/courses.js';
+import { CLUB_LIST, CLUB } from '../../src/game/data/clubs.js';
+import { Terrain, S } from '../../src/game/terrain.js';
+import { Sim, launch, speedFor, YD, rollSpeed, R } from '../../src/game/physics.js';
+import { shoot, windFix, powerFor, clubBySim, clubByDistance, puttRange, dist } from '../../src/game/shot.js';
+let ng = 0; const ok = (c, t) => { console.log((c ? '✓ ' : '✗ ') + t); if (!c) ng++; }, f = (n, d = 1) => n.toFixed(d);
+for (const c of CLUB_LIST) { if (c.putter) continue; const s = new Sim(null), b = launch({ x: 0, y: 0.001, z: 0 }, { speed: speedFor(c, 1), up: c.launch * Math.PI / 180, dir: 0, back: c.spin, drag: c.drag ?? 1 }); let top = 0; while (!b.stop) { s.step(b); top = Math.max(top, b.y); } const land = Math.atan2(-b.vy, b.vx) * 57.3; ok(Math.abs(b.x / YD - c.carry) < 1.5 && top > 8 && top < 45 && land > 20, `${c.name}: ${f(b.x / YD)}yd 高さ${f(top)}m 初速${f(speedFor(c, 1))}m/s 滞空${f(b.t)}秒 落下角${f(land)}°`); }
+{ const h = speedFor(CLUB['7i'], 0.5), s = new Sim(null), b = launch({ x: 0, y: 0.001, z: 0 }, { speed: h, up: CLUB['7i'].launch * Math.PI / 180, dir: 0, back: CLUB['7i'].spin }); while (!b.stop) s.step(b); ok(Math.abs(b.x / YD - 66.5) < 1.5, `7番の50%は半分の距離: ${f(b.x / YD)}yd`); }
+for (const course of COURSES) for (const hole of course.holes) {
+  const t0 = performance.now(), T = new Terrain(hole), ms = performance.now() - t0; console.log(`── ${course.name} ${hole.no}番 格子${T.nx}×${T.nz} 木${T.trees.length}本 ${f(ms, 0)}ms`);
+  const tee = { x: hole.tee.x, z: hole.tee.z }; tee.y = T.height(tee.x, tee.z) + R; ok(T.surface(tee.x, tee.z) === S.TEE, 'ティーの場所');
+  for (const [px, pz] of hole.pins) { const g = T.grad(px, pz); ok(T.surface(px, pz) === S.GREEN && T.sdGreen(px, pz) < -3 && Math.hypot(...g) < 0.05, `ピン(${px},${pz}) グリーンの中・傾き${f(Math.hypot(...g) * 100)}%`); }
+  let mx = 0; for (let x = hole.green.x - 13; x < hole.green.x + 13; x += 0.5) for (let z = hole.green.z - 11; z < hole.green.z + 11; z += 0.5) if (T.sdGreen(x, z) < -0.8) mx = Math.max(mx, Math.hypot(...T.grad(x, z))); ok(mx < 0.08, `グリーンの最大の傾き ${f(mx * 100)}%（止まれる限度 8.7%）`);
+  ok(hole.bunkers.every((b) => T.surface(b[0], b[1]) === S.SAND) && hole.water.every((b) => T.surface(b[0], b[1]) === S.WATER), '池とバンカーの場所');
+  const pin = hole.pins[0], P = { x: pin[0], z: pin[1] }; console.log(`  全長 ${f(dist(tee, P) / YD, 0)}yd 高低差 ${f(T.height(...pin) - tee.y)}m`);
+  // 自動で 1 ホール回る（初心者モードと同じ計算）
+  const scores = []; let worst = 0, putts = 0; const N = 24; for (let k = 0; k < N; k++) {
+    const w = [Math.cos(k * 2.4) * (k % 7), Math.sin(k * 2.4) * (k % 7)], pn = hole.pins[k % hole.pins.length], q = { x: pn[0], z: pn[1] }, sim = new Sim(T, { wind: w, pin: pn }); let b = { ...tee }, n = 0; const er = (i) => Math.sin(k * 7.7 + i * 3.1) * 0.25;
+    while (n < 12) { const dir = Math.atan2(q.z - b.z, q.x - b.x), t1 = performance.now(), c = clubBySim(T, w, b, q, dir), s = { club: c.club, dir, range: puttRange(dist(b, q)) }; if (c.club === 'pt') putts++; s.power = c.power ?? powerFor(T, w, b, s, q); s.dir += windFix(T, w, pn, b, s); worst = Math.max(worst, performance.now() - t1); s.err = er(n) * (c.club === 'pt' ? 0.3 : 1); n++; const r = sim.run(shoot(T, b, s)); if (k === 0) console.log(`  ${n}打 ${CLUB[c.club].short} ${f(s.power * 100, 0)}% → ${r.holed ? 'カップイン' : r.end + ' 残り' + f(dist(r, q) / YD) + 'yd'}`); if (r.holed) break; if (r.end === S.WATER) { n++; continue; } if (r.end === S.OB) { n++; continue; } b = { x: r.x, y: r.y, z: r.z }; }
+    scores.push(n); }
+  const av = scores.reduce((a, b) => a + b) / N; ok(av < hole.par + 1.5 && av > hole.par - 1.5 && Math.max(...scores) < 12, `自動で${N}回: 平均${f(av, 2)}打（${Math.min(...scores)}〜${Math.max(...scores)}）パット平均${f(putts / N)}`); ok(worst < 900, `考える時間は最大 ${f(worst, 0)}ms`);
+  // 最初の1打の安全さ・初めに選ばれるクラブ
+  ok(clubByDistance(T, tee, P) === '1w', '距離で選ぶと最初はドライバー'); const d0 = Math.atan2(P.z, P.x), full = new Sim(T, { pin }).run(shoot(T, tee, { club: '1w', power: 1, dir: d0 })); console.log(`  ドライバー100% 無風まっすぐ: ${full.end} x=${f(full.x)} z=${f(full.z)}`); ok([S.FAIR, S.SEMI].includes(full.end), 'まっすぐ打てばフェアウェイに残る');
+  // カップ
+  const sim = new Sim(T, { pin }), put = (d, a, p) => { const b = { x: P.x + Math.cos(a) * d, z: P.z + Math.sin(a) * d }; b.y = T.height(b.x, b.z) + R; return sim.run(launch(b, { speed: rollSpeed(p), up: 0, dir: a + Math.PI, putt: true })); };
+  ok(put(0.6, 0.4, 1).holed && put(0.6, 2.5, 1).holed, '60cm はまっすぐで入る'); ok(!put(1, 1, 14).holed, '強すぎると入らない');
+}
+{ // 決定性と、壊れた数が出ないこと
+  const T = new Terrain(COURSES[0].holes[0]), tee = { x: 0, y: T.height(0, 0) + R, z: 0 }; let bad = 0, long = 0; for (let k = 0; k < 400; k++) { const s = { club: CLUB_LIST[k % 13].id, power: 0.1 + (k % 10) / 10, dir: Math.sin(k) * 1.4, err: Math.sin(k * 3), top: Math.cos(k), curve: Math.sin(k * 5) }, w = [Math.sin(k) * 8, Math.cos(k * 2) * 8], a = new Sim(T, { wind: w, pin: [311, -6] }).run(shoot(T, tee, s)), b = new Sim(T, { wind: w, pin: [311, -6] }).run(shoot(T, tee, s)); if (a.x !== b.x || a.z !== b.z || !Number.isFinite(a.x + a.y + a.z) || (!a.end && !a.holed)) bad++; if (a.t > 45) long++; } ok(!bad && long < 4, `400通り打って、結果が毎回同じ・止まらない球なし（長引き${long}）`); }
+console.log(ng ? `\n${ng} 件の不合格` : '\nすべて合格'); process.exit(ng ? 1 : 0);

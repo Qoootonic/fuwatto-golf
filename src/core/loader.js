@@ -7,6 +7,12 @@ export const BASE = import.meta.env?.BASE_URL ?? './';
 // 量子化された値を普通の float に戻す（着せ替え時の頂点入れ替えや検査を単純にするため）
 const Q = 2;
 function plain(attr, k = 1) { const o = new Float32Array(attr.count * attr.itemSize); for (let i = 0; i < attr.count; i++) for (let j = 0; j < attr.itemSize; j++) o[i * attr.itemSize + j] = attr.getComponent(i, j) * k; return new THREE.BufferAttribute(o, attr.itemSize); }
+// 着せ替え部品 1 品。骨は体のものを使うので、形と重みだけを返す
+export async function loadPart(gender, name) {
+  const g = await gltf.loadAsync(`${BASE}models/${gender}/${name}.glb`), out = [];
+  g.scene.traverse((o) => { if (!o.isMesh) return; const a = o.geometry.attributes; o.geometry.setAttribute('position', plain(a.position, Q)); o.geometry.setAttribute('normal', plain(a.normal)); if (a._hat) o.geometry.setAttribute('_hat', plain(a._hat, Q)); out.push({ name: o.userData.name || o.name, geometry: o.geometry }); });
+  return out;
+}
 export async function loadBuiltin(name, onProgress) {
   const g = await gltf.loadAsync(`${BASE}models/${name}.glb`, onProgress), meshes = {}; const skels = new Set();
   g.scene.traverse((o) => {
@@ -19,4 +25,4 @@ export async function loadBuiltin(name, onProgress) {
   const extras = g.scene.userData;
   return { scene: g.scene, meshes, extras };
 }
-export async function loadClubHeads() { const { meshes, extras } = await loadBuiltin('clubs'); return { heads: Object.fromEntries(Object.entries(meshes).map(([k, m]) => [k, m.geometry])), extras }; }
+let clubs; export const loadClubHeads = () => (clubs ??= loadBuiltin('clubs').then(({ meshes, extras }) => ({ heads: Object.fromEntries(Object.entries(meshes).map(([k, m]) => [k, m.geometry])), extras })).catch((e) => { clubs = null; throw e; }));

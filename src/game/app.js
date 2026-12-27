@@ -1,0 +1,166 @@
+// ゲームの進行: タイトル → 遊び方を選ぶ → 狙う → 打つ → 飛ぶ → … → 結果
+import * as THREE from 'three';
+import { getGfx } from '../core/gfx.js';
+import { loadClubHeads } from '../core/loader.js';
+import { Roster, makeCharacter } from '../core/roster.js';
+import { CLUBS } from '../core/clubspec.js';
+import { save } from '../core/save.js';
+import { clamp, lerp } from '../core/math.js';
+import { COURSES } from './data/courses.js';
+import { CLUB, CLUB_LIST } from './data/clubs.js';
+import { effect, levelOf } from './data/gear.js';
+import { Terrain, S, LABEL } from './terrain.js';
+import { Sim, YD, DT, R } from './physics.js';
+import { shoot, dist, puttRange, windFix, powerFor, clubBySim, clubByDistance, lieOf } from './shot.js';
+import { World } from './world.js';
+import { Fx, Ribbon, AimLine, SlopeDots } from './fx.js';
+import { Control, STYLES } from './controls.js';
+import { makeHud, SCORE } from './hud.js';
+import { play, unlock, music, setAudio, stopAudio } from './audio.js';
+export const MODES = {
+  easy: { label: '初心者', lead: 'まかせて楽しく', list: ['クラブを自動で選ぶ', '風の分を自動で直す', '落ちる所と弾道が見える', 'ゲージに目安の印が出る', 'タイミングが広め'], width: 2, rate: 0.72 },
+  assist: { label: 'アシストあり', lead: 'ふつうの遊び方', list: ['フルパワーの弾道線だけ見える', '線は無風のとき。風は自分で読む'], width: 1, rate: 1 },
+  pro: { label: 'アシストなし', lead: '全部自分で', list: ['弾道線なし', '風・高低差・距離を自分で読む'], width: 1, rate: 1.08 },
+};
+const V = (x, y, z) => new THREE.Vector3(x, y, z), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+class Game {
+  async start({ loading, studio }) {
+    const G = getGfx(); this.r = G.r; this.canvas = G.canvas; this.studio = studio; this.off = new AbortController(); this.cam = new THREE.PerspectiveCamera(45, 1, 0.12, 1800); this.look = V(0, 0, 0); this.shake = 0; this.pr = Math.min(devicePixelRatio, 2);
+    this.set = { mode: null, style: 'click', char: 'mina', se: true, bgm: true, ...save.get('set/game', {}) }; if (!STYLES[this.set.style]) this.set.style = 'click'; setAudio(this.set); this.roster = new Roster();
+    loading('コースを作っています…', 0.05); await new Promise((r) => setTimeout(r, 30)); this.course = COURSES[0]; this.hole = this.course.holes[0]; this.T = new Terrain(this.hole); this.W = new World(this.T, G.env); this.scene = this.W.scene; this.fx = new Fx(this.scene, this.T); this.trail = new Ribbon(this.scene, 240, { w: 0.0034, fade: true, opacity: 0.85 }); this.arc = new Ribbon(this.scene, 200, { color: '#5fe0ff', w: 0.0026, opacity: 0.8, dash: true }); this.aimLine = new AimLine(this.scene, this.T); this.dots = new SlopeDots(this.scene, this.T);
+    this.pin = this.hole.pins[0]; this.W.setPin(this.pin); this.newWind(); this.ballAt({ x: this.hole.tee.x, z: this.hole.tee.z });
+    this.ctl = new Control({ fire: (p, e, n) => this.fire(p, e, n), tick: (k) => play(k ? 'set' : 'tap') }); this.hud = makeHud(this); this.phase = 'load'; const e = this.roster.find(this.set.char); await this.setChar(e, (k) => loading('キャラを読み込んでいます…', 0.2 + 0.75 * k));
+    this.title(); this.input(); this.layout(); this.clock = performance.now(); try { await this.r.compileAsync(this.scene, this.cam); } catch { /* 先に準備できなくても描画時に作られる */ } this.unsave = save.on((k) => { if (k.some((q) => q.startsWith('char/')) && this.hud.sheet === 'chars') this.hud.chars(); this.hud.sync(); }); this.r.setAnimationLoop(() => this.frame());
+  }
+  close() { this.r.setAnimationLoop(null); this.off.abort(); this.unsave?.(); stopAudio(); this.ch?.dispose(); this.W?.dispose(); if (window.app === this) window.app = null; }
+  keep(o) { Object.assign(this.set, o); save.set('set/game', this.set); setAudio(this.set); this.applyMode(); }
+  applyMode() { const m = MODES[this.set.mode] || MODES.assist; this.ctl.style = this.set.style; this.ctl.width = m.width * this.eff.width; this.ctl.rate = m.rate; if (this.phase === 'aim') this.aim(); this.hud?.controls(); }
+  get eff() { return effect(save.get('equip', {})); }
+  async setChar(e, on) { const heads = (this.heads ??= (await loadClubHeads()).heads); let c; try { c = await makeCharacter(e, heads, on); } catch (x) { console.error(x); this.hud.toast(x.message); if (this.ch) return false; e = this.roster.find('mina'); c = await makeCharacter(e, heads, on); } if (this.ch) this.ch.dispose(); this.ch = c; this.who = e; this.scene.add(c.root); this.shown = null; this.setModel(); c.mode = this.phase === 'title' ? 'idle' : 'swing'; this.stand(); return true; }
+  // ── 配置 ──
+  ballAt(p) { const y = this.T.height(p.x, p.z), tee = this.T.surface(p.x, p.z) === S.TEE; this.pos = { x: p.x, y: y + R + (tee ? 0.03 : 0), z: p.z }; this.W.ball.position.set(this.pos.x, this.pos.y, this.pos.z); this.W.ball.visible = true; }
+  setModel() { const c = CLUB[this.club || '1w'], k = c.id; if (this.shown === k || !this.ch) return; this.shown = k; this.ch.setClub(c.model, c.colors); }
+  stand() { // キャラをボールの横に立たせる
+    const c = this.ch; if (!c) return; const b = c.ball, k = c.scale, a = -(this.dir || 0), co = Math.cos(a), s = Math.sin(a), bx = b.x * k, bz = b.z * k; c.root.rotation.y = a; c.root.position.set(this.pos.x - (bx * co + bz * s), this.T.height(this.pos.x, this.pos.z) + 0.004, this.pos.z - (-bx * s + bz * co));
+    const sp = c.spec, onTee = this.T.surface(this.pos.x, this.pos.z) === S.TEE, th = onTee && !CLUB[this.club || '1w'].putter ? Math.max(sp.tee * k, 0.012) : 0, y = this.T.height(this.pos.x, this.pos.z); this.W.tee.visible = th > 0 && !this.flying; this.W.tee.scale.y = th + 0.004; this.W.tee.position.set(this.pos.x, y + th / 2, this.pos.z); if (!this.flying) { this.pos.y = y + th + R; this.W.ball.position.y = this.pos.y; }
+  }
+  newWind() { const [a, b] = this.hole.wind, v = a + Math.random() * (b - a), t = Math.random() * 6.283; this.wind = [Math.cos(t) * v, Math.sin(t) * v]; this.W.setWind(this.wind); }
+  // ── タイトルと開始 ──
+  title() { this.phase = 'title'; this.ch.mood = null; this.flying = false; this.ballAt({ x: this.hole.tee.x, z: this.hole.tee.z }); this.dir = 0; this.club = '1w'; this.setModel(); this.ch.mode = 'idle'; this.stand(); this.aimLine.show(false); this.arc.show = false; this.dots.m.visible = false; this.trail.pts = []; this.W.ball.visible = false; this.W.tee.visible = false; this.W.flag.visible = true; this.hud.title(); this.camNow = true; }
+  begin(mode, style) {
+    this.keep({ mode, style }); this.strokes = 0; this.nices = 0; this.ch.mood = null; this.pin = this.hole.pins[(Math.random() * this.hole.pins.length) | 0]; this.W.setPin(this.pin); this.newWind(); this.ballAt({ x: this.hole.tee.x, z: this.hole.tee.z }); music(true);
+    this.phase = 'intro'; this.t = 0; this.hud.play(); this.hud.banner(`${this.hole.no}番 ${this.hole.name}`, `PAR ${this.hole.par}　${Math.round(dist(this.pos, this.P) / YD)}ヤード`); this.ch.mode = 'swing'; this.ch.t = 0; this.dir = Math.atan2(this.P.z - this.pos.z, this.P.x - this.pos.x); this.stand();
+  }
+  get P() { return { x: this.pin[0], z: this.pin[1] }; }
+  get remain() { return dist(this.pos, this.P); }
+  get climb() { return this.T.height(...this.pin) - (this.pos.y - R); }
+  // ── 狙う ──
+  ready() { // 次の 1 打の準備
+    this.ch.mood = null;     this.phase = 'aim'; this.flying = false; this.top = false; this.ctl.reset(); this.spin = [0, 0]; this.dir = Math.atan2(this.P.z - this.pos.z, this.P.x - this.pos.x); this.lie = this.T.surface(this.pos.x, this.pos.z); this.trail.pts = []; this.fix = 0;
+    this.club = this.set.mode === 'easy' ? clubBySim(this.T, this.wind, this.pos, this.P, this.dir, this.eff).club : clubByDistance(this.T, this.pos, this.P); this.setModel(); this.ch.mode = 'swing'; this.ch.t = 0; this.ch.warp = true; this.camNow = true; this.aim(); this.hud.play();
+  }
+  get putting() { return !!CLUB[this.club].putter; }
+  shotOf(o) { return { club: this.club, dir: this.dir, power: 1, err: 0, top: this.spin[1], curve: this.spin[0], range: this.range, ...o }; }
+  aim() { // 向きやクラブが変わるたびに、線と目安を作り直す
+    const T = this.T, pin = this.P, easy = this.set.mode === 'easy', putt = this.putting; this.range = puttRange(this.remain); this.stand(); this.fix = 0; this.ctl.mark = null; const from = { ...this.pos }, sim = (w) => new Sim(T, { wind: w });
+    const goalDir = Math.atan2(pin.z - from.z, pin.x - from.x), full = this.shotOf({}); let mark = 1;
+    if (easy) { if (!putt) this.fix = windFix(T, this.wind, null, from, full, this.eff); const near = Math.abs(wrap(this.dir - goalDir)) < 0.6; mark = near ? powerFor(T, this.wind, from, { ...full, dir: this.dir + this.fix }, pin, this.eff) : 1; if (!putt && mark < 1) this.fix = windFix(T, this.wind, null, from, { ...full, power: mark }, this.eff);
+      if (!putt && mark === 1) { const b = sim(this.wind).run(shoot(T, from, { ...full, dir: this.dir + this.fix }, this.eff)); if (b.end === S.WATER || b.end === S.OB) for (const p of [0.92, 0.84, 0.76, 0.68]) { const q = sim(this.wind).run(shoot(T, from, { ...full, power: p, dir: this.dir + this.fix }, this.eff)); if (q.end !== S.WATER && q.end !== S.OB) { mark = p; break; } } } this.ctl.mark = mark; }
+    const path = [], b = sim(easy ? this.wind : [0, 0]).run(shoot(T, from, { ...full, power: easy ? mark : 1, dir: this.dir + this.fix }, this.eff), path, 4, putt ? null : 'land'), end = b.land || b;
+    this.arc.show = !putt && this.set.mode !== 'pro'; this.arc.set(path); const len = putt ? Math.min(this.remain * 1.05, this.range * YD) : this.set.mode === 'pro' ? CLUB[this.club].carry * YD : dist(from, end); this.aimLine.set(from, this.dir, len); this.aimLine.show(true); this.aimLine.land(easy && !putt ? end : null);
+    this.W.flag.visible = !(putt && this.remain < 7); this.dots.m.visible = this.lie === S.GREEN || putt; if (this.dots.m.visible) this.dots.set(from, pin); this.target = putt ? pin : end; this.hud.update();
+  }
+  turn(d) { if (this.phase !== 'aim' || this.ctl.active) return; this.dir = wrap(this.dir + d); this.aimDirty = true; }
+  pick(d) { if (this.phase !== 'aim' || this.ctl.active) return; const L = CLUB_LIST, i = L.findIndex((c) => c.id === this.club); this.club = L[(i + d + L.length) % L.length].id; this.setModel(); this.ch.warp = true; play('tick'); this.aim(); }
+  setSpin(x, y) { this.spin = [x, y]; this.aimDirty = true; }
+  // ── 打つ ──
+  fire(power, err, nice) {
+    const c = CLUB[this.club], sp = c.model, k = this.ch.sw.setup(sp, CLUBS[sp]).tracks.keys; this.phase = 'swing'; this.shot = { power, err, nice }; this.flagOut = this.putting; this.impT = this.ch.sw.impact(sp, this.ch.spec); this.topT = Math.max(...k.filter((q) => q.t < this.impT && /トップ/.test(q.n)).map((q) => q.t), 0) || this.impT * 0.6; this.ch.t = Math.max(this.ch.t, this.topT * 0.72); if (this.ch.t < this.topT * 0.75) this.ch.t = this.topT * 0.75; this.whooshed = false; this.hud.play(); this.aimLine.show(false); this.arc.show = false;
+  }
+  strike() { // 当たった瞬間
+    const { power, err, nice } = this.shot, c = CLUB[this.club]; if (this.aimDirty) this.aim(); this.strokes++; this.from = { ...this.pos }; this.sim = new Sim(this.T, { wind: this.wind, pin: this.pin }); const putt = c.putter; if (nice && (power > 0.2 || putt)) this.nices++;
+    this.b = shoot(this.T, this.pos, this.shotOf({ power, err, dir: this.dir + this.fix }), this.eff); this.acc = 0; this.flying = true; this.phase = 'flight'; this.ft = 0; this.dry = { ...this.pos }; this.trail.pts = []; this.trail.u.c.value.set(nice ? '#ffd23c' : '#8fe3ff'); this.W.flag.visible = !putt || this.remain >= 7; this.dots.m.visible = false; this.W.tee.visible = false; this.landed = false; this.slow = nice && !putt && power > 0.75 ? 0.16 : 0; this.shake = putt ? 0 : 0.25 + 0.5 * power * (nice ? 1 : 0.5);
+    const p = this.W.ball.position, s = this.lie; if (putt) play('putt', power); else { play(s === S.SAND ? 'sandhit' : { driver: 'driver', fuwa: 'fuwa' }[c.model] || 'iron', 0.45 + 0.55 * power); const d = V(Math.cos(this.dir), 0, Math.sin(this.dir)); if (s === S.SAND) this.fx.burst(p, { n: 46, colors: ['#ffe9b8', '#f0cf8c'], v: 3.4, up: 1.3, size: 0.07, life: 0.8, dx: d.x * 2.5, dz: d.z * 2.5, g: 9 }); else if (s !== S.TEE) this.fx.burst(p, { n: 22, colors: ['#5fbf3f', '#3f8f2f', '#8a5f3a'], v: 2.6, up: 1.2, size: 0.05, life: 0.7, dx: d.x * 2.4, dz: d.z * 2.4, g: 9, shape: 2 });
+      if (nice) { play('nice'); this.fx.burst(p, { n: 34, colors: ['#fff6b0', '#ffd23c', '#ff8fc0', '#8fe3ff'], v: 5, up: 0.8, size: 0.16, life: 0.6, g: 0, shape: 1, drag: 3 }); this.fx.ring(p, '#fff2a0', 1.5, 0.4); this.fx.ring(p, '#ffffff', 2.3, 0.5); } else this.fx.ring(p, '#ffffff', 0.9, 0.35); }
+    this.hud.shot(nice ? (putt ? 'ナイスタッチ!' : power > 0.985 ? 'ふわっと会心!' : 'ナイスショット!') : Math.abs(err) > 0.6 ? (err > 0 ? '右へ…!' : '左へ…!') : '', nice);
+  }
+  flight(dt) {
+    const b = this.b; this.ft += dt; this.acc += dt; const ball = this.W.ball; let n = 0; while (this.acc >= DT && !b.stop && n++ < 14) { this.acc -= DT; const ox = b.x, oz = b.z; this.sim.step(b); for (const e of b.events) this.event(e, b); if (!b.stop && !b.air) { const s = this.T.surface(b.x, b.z); if (s !== S.OB && s !== S.WATER) this.dry = { x: b.x, z: b.z }; } else if (b.air) { const s = this.T.surface(ox, oz); if (s !== S.OB && s !== S.WATER) this.dry = { x: ox, z: oz }; } }
+    const v = Math.hypot(b.vx, b.vy, b.vz); ball.rotation.z -= v * dt * 8 * Math.cos(this.dir); ball.rotation.x += v * dt * 8 * Math.sin(this.dir); ball.position.set(b.x, b.y, b.z); if (!b.stop && (b.air || v > 1)) this.trail.push(b.x, b.y, b.z); this.hud.fly(dist(this.from, b) / YD, Math.max(0, b.y - this.from.y));
+    if (b.stop) this.settle();
+  }
+  event(e, b) {
+    if (e.k === 'bounce') { play('bounce', e.s, e.v); if (e.n < 4 && e.v > 1.2) { const col = { bunker: ['#ffe9b8', '#e9c582'], green: ['#c9f7b0', '#ffffff'], rough: ['#4fa53a', '#2f7f2a'] }[e.s] || ['#9be36f', '#ffffff']; this.fx.burst(b, { n: Math.min(38, 8 + e.v * 2.5), colors: col, v: 1 + e.v * 0.22, up: 1.1, size: 0.13, life: 0.6, g: 5, drag: 2 }); if (e.n === 0) { this.fx.ring(b, '#ffffff', 2.2 + e.v * 0.12, 0.6); this.landed = true; if (e.s === S.GREEN) { this.hud.shot('グリーンオン!', true); this.fx.ring(b, '#ffe27a', 4.5, 0.9); this.fx.burst(b, { n: 26, colors: ['#ffe27a', '#ffffff', '#9ff0ff'], v: 3, up: 1.6, size: 0.2, life: 0.9, g: 3, shape: 1 }); play('nice'); } } } }
+    else if (e.k === 'splash') { play('splash'); this.fx.burst(b, { n: 80, colors: ['#ffffff', '#bfeeff', '#7fd6f5'], v: 4.6, up: 2.1, size: 0.2, life: 1.1, g: 11, flat: 0.35 }); this.fx.ring(b, '#ffffff', 3.5, 1); this.fx.ring(b, '#d9f6ff', 6, 1.5); }
+    else if (e.k === 'leaf') { play('leaf'); this.fx.burst(b, { n: 24, colors: ['#4fae4a', '#8fd35f', '#2f7f3a'], v: 2, size: 0.2, life: 1.3, g: 2.5, shape: 2, drag: 2.5 }); }
+    else if (e.k === 'wood') { play('wood'); this.hud.shot('木に当たった!', false); } else if (e.k === 'flag') { play('flag'); this.hud.shot('旗に当たった!', true); } else if (e.k === 'lip') { play('lip'); this.hud.shot('おしいっ!', false); }
+    else if (e.k === 'cup') { play('cup'); }
+  }
+  settle() { // ボールが止まった
+    const b = this.b; this.phase = 'settle'; this.t = 0; this.wait = 1.1; if (b.holed) { this.phase = 'holed'; this.wait = 3; this.cheer(); const p = this.W.cup.position, d = this.strokes - this.hole.par; this.W.ball.visible = false; for (let i = d > 1 ? 3 : 0; i < 4; i++) this.fx.burst({ x: p.x, y: p.y + 0.2, z: p.z }, { n: 45, colors: ['#ff4f86', '#ffd23c', '#4cb4ff', '#8fe36f', '#ffffff', '#b48cff'], v: 3 + i, up: 1.7, size: 0.12, life: 2.4, g: 3.2, shape: 1 + (i % 2), drag: 1.4, flat: 0.5 }); this.fx.ring(p, '#fff2a0', 2.4, 0.8); this.fx.ring(p, '#ff8fc0', 4, 1.1); play(d <= 0 ? 'win' : 'nice'); if (d <= 1) play('clap'); this.hud.big(this.strokes === 1 ? 'ホールインワン!!' : SCORE(d), d); return; }
+    const yd = Math.round(dist(this.from, b) / YD); if (b.end === S.WATER) { this.strokes++; this.hud.shot('池ポチャ… 1打罰', false); play('sad'); this.next = this.drop(); this.wait = 1.9; } else if (b.end === S.OB) { this.strokes++; this.hud.shot('OB… 1打罰で打ち直し', false); play('sad'); this.next = { ...this.from }; this.wait = 1.9; } else { this.next = { x: b.x, z: b.z }; this.hud.shot(`${LABEL[b.end]}　${CLUB[this.club].putter ? (dist(this.from, b)).toFixed(1) + 'm' : yd + 'ヤード'}`, false, true); }
+  }
+  cheer() { // カップのそばで喜ぶ
+    const c = this.ch, g = this.W.cup.position, rx = -Math.sin(this.dir), rz = Math.cos(this.dir); c.mode = 'idle'; c.warp = true; c.mood = this.strokes <= this.hole.par + 1 ? 'happy' : null; c.root.position.set(g.x - rx * 0.95, this.T.height(g.x - rx * 0.95, g.z - rz * 0.95), g.z - rz * 0.95); this.base = c.root.position.y; this.camNow = true;
+  }
+  drop() { // 池に入る前の、いちばん近い陸から少し手前
+    const d = this.dry, dx = this.from.x - d.x, dz = this.from.z - d.z, l = Math.hypot(dx, dz) || 1; for (let k = 2; k < l; k += 1) { const x = d.x + (dx / l) * k, z = d.z + (dz / l) * k, s = this.T.surface(x, z), g = this.T.grad(x, z); if ([S.FAIR, S.SEMI, S.ROUGH, S.TEE].includes(s) && Math.hypot(...g) < 0.35 && !(this.T.cells.get(Math.floor(x / 10) + ',' + Math.floor(z / 10)) || []).some((t) => Math.hypot(t.x - x, t.z - z) < t.r)) return { x, z }; } return { ...this.from };
+  }
+  after() {
+    if (this.phase === 'holed') return this.finish(); if (this.strokes >= this.hole.par * 2 + 2) { this.hud.shot('ギブアップ', false); return this.finish(true); } this.ballAt(this.next); this.W.flag.visible = true; this.ready();
+  }
+  finish(give) {
+    this.phase = 'result'; const d = this.strokes - this.hole.par, k = `${this.course.id}/${this.hole.no}`, best0 = this.best(k), xp = give ? 5 : Math.max(10, 45 - d * 10) + this.nices * 4, coin = give ? 10 : Math.max(20, 90 - d * 20) + this.nices * 5, L0 = levelOf(save.sum('total').xp); save.add('total', { xp, coin, plays: 1, nices: this.nices }); const mine = save.get(`best/${k}/${save.dev}`); if (!give && (!mine || this.strokes < mine)) save.set(`best/${k}/${save.dev}`, this.strokes); const tot = save.sum('total'); this.hud.result({ give, d, strokes: this.strokes, best: this.best(k), record: !give && (best0 == null || this.strokes < best0), xp, coin, L0, L: levelOf(tot.xp), coins: tot.coin });
+  }
+  best(k) { const a = save.list(`best/${k}/`).map((q) => q[1]).filter(Number.isFinite); return a.length ? Math.min(...a) : null; }
+  // ── カメラ ──
+  camera(dt) {
+    const c = this.cam, T = this.T, port = innerHeight > innerWidth, f = V(Math.cos(this.dir), 0, Math.sin(this.dir)), rt = V(-f.z, 0, f.x), B = this.W.ball.position; let p, l, k = 4, fov = port ? 58 : 42;
+    if (this.phase === 'title') { const a = -0.42 + Math.sin(this.ct * 0.16) * 0.22, q = this.ch.root.position, h = this.ch.h.p.head.y * this.ch.scale, d = port ? 4.5 : 3.6; fov = port ? 44 : 38; p = V(q.x + Math.cos(a + 1.3) * d, q.y + h * 0.95, q.z + Math.sin(a + 1.3) * d); const s = V(p.z - q.z, 0, q.x - p.x).normalize(); l = V(q.x, q.y + h * (port ? 0.46 : 0.62), q.z).addScaledVector(s, port ? 0 : -0.75); }
+    else if (this.phase === 'intro') { const u = clamp(this.t / 4.6, 0, 1), e = u * u * (3 - 2 * u), g = this.P, x = lerp(g.x + 26, this.pos.x - 6, e), z = lerp(g.z + 16, this.pos.z + 1, e); p = V(x, Math.max(T.height(clamp(x, T.x0, T.x1), clamp(z, T.z0, T.z1)) + lerp(9, 3, e), lerp(T.height(g.x, g.z) + 11, this.pos.y + 3, e)) + Math.sin(u * 3.14) * 17, z); l = V(lerp(g.x, this.pos.x + 60, e), lerp(T.height(g.x, g.z), this.pos.y - 3, e), lerp(g.z, this.pos.z + 2, e)); k = this.t < 0.05 ? 99 : 6; }
+    else if (this.phase === 'aim' || this.phase === 'swing') {
+      if (this.top) { const g = this.target || this.P, m = V((this.pos.x + g.x) / 2, 0, (this.pos.z + g.z) / 2), d = dist(this.pos, g) + 24, tn = Math.tan((fov * Math.PI) / 360), need = Math.max(d / 2 / tn * (port ? 1.35 : 1.45), (22 / tn) / Math.min(1, innerWidth / innerHeight)); p = V(m.x - f.x * need * 0.3, T.height(m.x, m.z) + need, m.z - f.z * need * 0.3); l = V(m.x, T.height(m.x, m.z), m.z).addScaledVector(f, port ? -d * 0.06 : -d * 0.1); }
+      else { const pt = this.putting, h = this.ch.h.p.head.y * this.ch.scale, R0 = this.remain, back = pt ? 2.7 + Math.min(R0, 14) * 0.1 : port ? 5.3 : 5, up = pt ? 1.55 + Math.min(R0, 14) * 0.05 : h * 1.18; p = V(this.pos.x, this.pos.y + up, this.pos.z).addScaledVector(f, -back).addScaledVector(rt, pt ? 0.42 - (port ? 0.5 : 0) : port ? -0.34 : 0.1); const far = pt ? clamp(R0 * 0.62, 1.4, 9) : 30; l = V(this.pos.x, 0, this.pos.z).addScaledVector(f, far); const hy = T.height(clamp(l.x, T.x0, T.x1), clamp(l.z, T.z0, T.z1)), pg = T.height(...this.pin); l.y = pt ? hy - 0.1 - (port ? 0.35 : 0.1) - (this.set.style === 'pull' ? 0.09 * far + 0.3 : 0) : this.pos.y + 1.1 + clamp((pg - this.pos.y) / Math.max(40, R0), -0.13, 0.13) * 30 * 0.8 - (port ? 4.2 : 5.6) - (this.set.style === 'pull' ? (port ? 5.2 : 4.4) : 0); k = 9; }
+    } else if (this.phase === 'flight' || this.phase === 'settle') {
+      const b = this.b, putt = b.putt, v = Math.hypot(b.vx, b.vz); if (putt) { const g = V(this.pin[0], T.height(...this.pin), this.pin[1]), d = Math.max(0.6, B.distanceTo(g)); p = V(B.x, B.y, B.z).addScaledVector(f, -2.1 - Math.min(2, d * 0.12)); p.y += 1.05 + Math.min(1.4, d * 0.1); l = V(B.x, B.y, B.z).lerp(g, 0.42); k = 3.2; }
+      else if (this.ft < 0.55) { this.camHold ??= this.cam.position.clone(); p = this.camHold; l = V(B.x, B.y, B.z); k = 7; }
+      else { const h = B.y - T.height(clamp(B.x, T.x0, T.x1), clamp(B.z, T.z0, T.z1)), fall = b.vy < 0 || !b.air, rolling = !b.air, d = rolling ? 5.5 + Math.min(4, v * 0.6) : fall ? 11 : 13; const g = V(b.vx, 0, b.vz); if (g.length() > 3) this.fdir = g.normalize().clone(); const e = this.fdir || f; p = V(B.x, B.y, B.z).addScaledVector(e, -d); p.y = Math.max(B.y + (rolling ? 2.5 : fall ? 4.5 : 2.6), T.height(clamp(p.x, T.x0, T.x1), clamp(p.z, T.z0, T.z1)) + 1.6); l = V(B.x, B.y + (fall ? 0 : 0.6), B.z).addScaledVector(e, rolling ? 1.2 : 4); k = this.ft < 1.1 ? 3.2 : 5; } }
+    else if (this.phase === 'holed') { this.cheerCam(p = V(0, 0, 0), l = V(0, 0, 0), port, Math.min(this.t, 3)); k = 3; }
+    else { this.cheerCam(p = V(0, 0, 0), l = V(0, 0, 0), port, 3); l.y -= port ? 0.85 : 0; if (!port) l.addScaledVector(V(p.z - l.z, 0, l.x - p.x).normalize(), -0.7); k = 2; }
+    if (this.phase !== 'flight' && this.phase !== 'settle') { this.camHold = null; if (this.phase !== 'holed') this.fdir = null; }
+    if (this.camNow) { c.position.copy(p); this.look.copy(l); this.camNow = false; } else { const e = 1 - Math.exp(-k * dt), e2 = 1 - Math.exp(-(k * 1.5) * dt); c.position.lerp(p, e); this.look.lerp(l, e2); if (this.phase === 'flight' && this.ft > 0.55 && !this.b.putt) { const d = c.position.distanceTo(B); if (d > 34) c.position.lerp(B, 1 - 34 / d); } }
+    const x = clamp(c.position.x, T.x0, T.x1), z = clamp(c.position.z, T.z0, T.z1), gy = T.height(x, z) + 0.45; if (c.position.y < gy) c.position.y = gy; c.fov += (fov - c.fov) * (1 - Math.exp(-6 * dt)); if (Math.abs(c.fov - fov) > 14) c.fov = fov; this.shake *= Math.exp(-9 * dt); const s = this.shake * 0.06; c.up.set(0, 1, 0); c.lookAt(this.look.x + Math.sin(this.ct * 91) * s, this.look.y + Math.cos(this.ct * 77) * s, this.look.z); c.updateProjectionMatrix();
+  }
+  cheerCam(p, l, port, t) { const q = this.ch.root.position, h = this.ch.h.p.head.y * this.ch.scale, a = Math.atan2(Math.cos(this.dir), -Math.sin(this.dir)) + 0.42 - t * 0.09, d = (port ? 3.9 : 3.5) - t * 0.12; p.set(q.x + Math.cos(a) * d, this.base + h * 0.92, q.z + Math.sin(a) * d); l.set(q.x, this.base + h * 0.62, q.z); }
+  // ── 毎フレーム ──
+  frame() {
+    const n = performance.now(); let dt = Math.min(0.05, (n - this.clock) / 1000); this.clock = n; this.ct = (this.ct || 0) + dt; if (this.hud.paused) { this.r.render(this.scene, this.cam); return; }
+    this.t = (this.t || 0) + dt; let k = 1; if (this.slow > 0) { this.slow -= dt; k = 0.12; } const g = dt * k; this.keys(dt);
+    if (this.aimDirty && this.phase === 'aim' && n - (this.aimed || 0) > (this.set.mode === 'easy' ? 90 : 30)) { this.aimDirty = false; const t = performance.now(); this.aim(); this.aimed = performance.now(); this.aimMs = this.aimed - t; } else if (this.aimDirty && this.phase === 'aim') this.stand();
+    const c = this.ch; if (this.phase === 'aim') { this.ctl.update(dt); const tp = this.topOf(); if (this.ctl.active) { const u = this.ctl.state === 'aim' ? this.ctl.p : this.ctl.g; c.t += (tp * (this.ctl.state === 'aim' ? 0.9 : clamp(u, 0, 1) * 0.85) - c.t) * (1 - Math.exp(-14 * dt)); } else c.t += (tp * 0.045 * (1 + Math.sin(this.ct * 2.2)) - c.t) * (1 - Math.exp(-8 * dt)); this.hud.meter(); }
+    else if (this.phase === 'swing') { const sp = c.t < this.topT ? 1.5 : 1; c.t += dt * sp; if (!this.whooshed && c.t > this.topT) { this.whooshed = true; if (!this.putting) play('whoosh', this.shot.power); } if (c.t >= this.impT) { c.t = this.impT; this.strike(); } }
+    else if (['flight', 'settle', 'holed'].includes(this.phase)) c.t = Math.min(c.duration, c.t + g);
+    if (this.phase === 'holed' && c.mood) { const u = this.t * 2.1; c.root.position.y = this.base + (u < 3 ? Math.abs(Math.sin(u * Math.PI)) * 0.13 : 0); }
+    if (this.phase === 'intro' && this.t > 4.9) this.ready(); if (this.phase === 'flight') this.flight(g); else if ((this.phase === 'settle' || this.phase === 'holed') && this.t > this.wait) this.after();
+    const seen = this.ch.root.position.distanceTo(this.cam.position) < 60; c.root.visible = seen && !(this.phase === 'aim' && this.top && false); if (seen) c.update(g); this.camera(dt);
+    const near = ['title', 'aim', 'swing'].includes(this.phase) || (this.phase === 'flight' && this.ft < 0.5), fo = near ? c.root.position : this.phase === 'intro' ? this.look : this.phase === 'result' || this.phase === 'holed' ? this.W.cup.position : this.W.ball.position; this.W.shadow(near && !this.top ? 9 : 30); this.W.update(g, this.cam, fo);
+    this.trail.update(this.cam); this.arc.u.t.value += dt * 1.6; this.arc.update(this.cam); this.aimLine.update(dt, this.cam); this.dots.update(dt, this.cam); this.fx.update(g, innerHeight * this.pr / 2); this.r.render(this.scene, this.cam); this.adapt(n);
+  }
+  topOf() { const m = CLUB[this.club].model; if (this.tk !== m) { this.tk = m; const k = this.ch.sw.setup(m, CLUBS[m]).tracks.keys, im = this.ch.sw.impact(m, this.ch.spec); this.tv = Math.max(...k.filter((q) => q.t < im && /トップ/.test(q.n)).map((q) => q.t), 0) || im * 0.6; } return this.tv; }
+  adapt(n) { // 重いときは画面の細かさを下げる
+    this.fc = (this.fc || 0) + 1; if (!this.fs) this.fs = n; if (n - this.fs < 2500) return; const fps = (this.fc * 1000) / (n - this.fs); this.fs = n; this.fc = 0; this.fps = fps; if (document.visibilityState !== 'visible') return; const lo = fps < 40, hi = fps > 57; this.lows = lo ? (this.lows || 0) + 1 : 0; if (this.lows >= 2 && this.pr > 1) { this.pr = Math.max(1, this.pr - 0.25); this.lows = 0; this.cap = this.pr; this.layout(); } else if (hi && !this.cap && this.pr < Math.min(devicePixelRatio, 2)) { this.pr = Math.min(this.pr + 0.25, Math.min(devicePixelRatio, 2)); this.layout(); }
+  }
+  layout() { const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.pr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.clearViewOffset(); this.cam.updateProjectionMatrix(); this.hud?.controls(); }
+  // ── 入力 ──
+  input() {
+    const o = { signal: this.off.signal }, el = this.canvas; addEventListener('resize', () => this.layout(), o); for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, unlock, o); let d = null;
+    el.addEventListener('pointerdown', (e) => { if (this.phase === 'intro' && this.t > 0.4) { this.t = 9; return; } if (this.phase !== 'aim' || this.ctl.active) return; d = { x: e.clientX, id: e.pointerId }; try { el.setPointerCapture(e.pointerId); } catch { /* 合成イベント */ } }, o);
+    el.addEventListener('pointermove', (e) => { if (!d || e.pointerId !== d.id) return; const s = this.putting ? 0.0011 : this.top ? 0.0025 : 0.0016; this.turn((e.clientX - d.x) * s); d.x = e.clientX; }, o); for (const k of ['pointerup', 'pointercancel']) el.addEventListener(k, () => { d = null; }, o);
+    this.down = new Set(); addEventListener('keydown', (e) => { if (e.target.matches?.('input,textarea') || this.hud.paused) return; if (e.code === 'Space' || (e.code === 'Enter' && this.phase === 'aim')) { if (this.phase !== 'aim') { if (this.phase === 'intro') this.t = 9; if (this.phase === 'title' || this.phase === 'result') return; e.preventDefault(); return; } e.preventDefault(); if (!e.repeat && this.set.style !== 'pull') this.ctl.down(0, 0); } else if (e.code === 'KeyW' || e.code === 'ArrowUp') { if (!e.repeat) this.pick(-1); } else if (e.code === 'KeyS' || e.code === 'ArrowDown') { if (!e.repeat) this.pick(1); } else if (e.code === 'KeyT' || e.code === 'KeyV') { if (!e.repeat) this.view(); } else if (e.code === 'Escape') { if (this.ctl.active) this.ctl.cancel(); else this.hud.menu(); } this.down.add(e.code); }, o);
+    addEventListener('keyup', (e) => { this.down.delete(e.code); if ((e.code === 'Space' || e.code === 'Enter') && this.set.style === 'hold') this.ctl.up(); }, o); addEventListener('blur', () => { this.down.clear(); this.ctl.cancel(); }, o); document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') this.ctl.cancel(); this.clock = performance.now(); }, o);
+  }
+  keys(dt) { const d = this.down; if (!d?.size || this.phase !== 'aim') return; const s = (d.has('ShiftLeft') || d.has('ShiftRight') ? 0.08 : 0.4) * (this.putting ? 0.45 : 1) * dt; if (d.has('ArrowLeft') || d.has('KeyA')) this.turn(-s); if (d.has('ArrowRight') || d.has('KeyD')) this.turn(s); }
+  view() { if (this.phase === 'aim') { this.top = !this.top; play('tap'); this.hud.update(); } }
+}
+export async function openGame(o) { const g = (window.app = new Game()); await g.start(o); return g; }

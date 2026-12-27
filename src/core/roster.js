@@ -1,9 +1,13 @@
-// 作ったキャラの保存。端末のブラウザに置き、文字に書き出して別の端末へ移せる
+// 作ったキャラの保存。ゲームに出るのはここに並ぶキャラだけ。
+// kind: studio = 試着室で作ったキャラ（部品の名前と色と数値だけ）/ model = AI などで作ったモデル（GLB と、骨の目印）
+import { save, newId } from './save.js';
+import { putModel, delModel, getModel } from './models.js';
+import { Character, ExternalCharacter } from './character.js';
 import { CHARACTERS, SLOTS, FRINGE, items, SKINS } from './catalog.js';
 import { PATTERNS } from './materials.js';
 import { SHAPE, DEFAULT_SHAPE } from './shape.js';
 import { FACES, PARTS, MARKS } from './looks.js';
-const KEY = 'fuwatto-golf.roster.v1', col = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d), num = (v, a, b, d) => (Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d), copy = (o) => JSON.parse(JSON.stringify(o));
+const col = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d), num = (v, a, b, d) => (Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d), copy = (o) => JSON.parse(JSON.stringify(o));
 export const snapshot = (c) => copy({ base: c.id, outfit: c.outfit, look: c.look, shape: c.shape });
 // 外から来た文字も通るので、知っている項目だけを拾う
 export function clean(d) {
@@ -16,13 +20,29 @@ export function clean(d) {
   const shape = { ...DEFAULT_SHAPE }; for (const k in shape) shape[k] = k === 'height' ? (s.height ? num(s.height, ...G.height, 0) : 0) : k === 'sway' ? num(s.sway, 0, 1, 0.5) : num(s[k], -1, 1, 0);
   return { base: d.base, outfit: O, look, shape };
 }
-const entry = (e) => { const d = clean(e); return d && { ...d, id: String(e.id || Math.random().toString(36).slice(2, 10)), name: String(e.name || CHARACTERS[d.base].name).slice(0, 12), thumb: /^data:image\/(jpeg|png);base64,[\w+/=]+$/.test(e.thumb) ? e.thumb : '' }; };
+const pic = (t) => (/^data:image\/(jpeg|png);base64,[\w+/=]+$/.test(t) && t.length < 60000 ? t : ''), nm = (n, d) => String(n || d).slice(0, 12), JN = ['chin', 'neck', 'shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle'];
+export const cleanJoints = (j) => { if (!j || typeof j !== 'object') return null; const o = {}; for (const s of ['L', 'R']) for (const k of JN) { const v = j[s]?.[k]; if (!Array.isArray(v) || v.length !== 3 || !v.every((n) => Number.isFinite(n) && Math.abs(n) < 5)) return null; (o[s] ??= {})[k] = v; } return o; };
+const entry = (id, e) => {
+  if (!e || !/^[\w-]{1,40}$/.test(id)) return null;
+  if (e.kind === 'model') return { id, kind: 'model', name: nm(e.name, 'AIキャラ'), thumb: pic(e.thumb), gender: e.gender === 'male' ? 'male' : 'female', height: num(e.height, 1.2, 2.1, 1.65), yaw: num(e.yaw, -360, 360, 0), pitch: num(e.pitch, -360, 360, 0), joints: cleanJoints(e.joints), t: e.t || 0 };
+  const d = clean(e); return d && { ...d, id, kind: 'studio', name: nm(e.name, CHARACTERS[d.base].name), thumb: pic(e.thumb), t: e.t || 0 };
+};
+// はじめから居る 2 人
+export const STARTERS = Object.entries(CHARACTERS).map(([base, d]) => ({ id: base, kind: 'studio', name: d.name, starter: true, thumb: `./thumbs/${base}.jpg`, base, outfit: Object.values(d.presets)[0], look: { eye: d.eye, skin: d.skin, face: 'std', parts: {} }, shape: { ...DEFAULT_SHAPE } }));
 export class Roster {
-  constructor() { this.list = []; this.ok = true; try { const q = JSON.parse(localStorage.getItem(KEY) || '[]'); this.list = (Array.isArray(q) ? q : []).map(entry).filter(Boolean); } catch { this.ok = false; } }
-  save() { try { localStorage.setItem(KEY, JSON.stringify(this.list)); this.ok = true; } catch { this.ok = false; } return this.ok; }
-  put(e) { const i = this.list.findIndex((q) => q.id === e.id), n = entry(e); if (i >= 0) this.list[i] = n; else this.list.push(n); this.save(); return n; }
-  remove(id) { this.list = this.list.filter((q) => q.id !== id); this.save(); }
-  export() { return JSON.stringify({ app: 'fuwatto-golf', v: 1, list: this.list.map(({ thumb, ...q }) => q) }); }
-  import(text) { const d = JSON.parse(text); if (d?.app !== 'fuwatto-golf' || !Array.isArray(d.list)) throw new Error('このアプリの文字ではありません'); const add = d.list.map(entry).filter(Boolean); for (const e of add) { const i = this.list.findIndex((q) => q.id === e.id); if (i >= 0) this.list[i] = { ...e, thumb: this.list[i].thumb }; else this.list.push(e); } this.save(); return add.length; }
+  get ok() { return save.ok; }
+  get list() { return save.list('char/').map(([id, e]) => entry(id, e)).filter(Boolean).sort((a, b) => a.t - b.t); }
+  get all() { return [...STARTERS, ...this.list]; }
+  find(id) { return this.all.find((e) => e.id === id) || STARTERS[0]; }
+  put(e) { const id = e.id || newId(), old = save.get('char/' + id), n = entry(id, { ...e, kind: e.kind || 'studio', t: old?.t || Date.now() }), { id: _, ...v } = n; save.set('char/' + id, v); return n; }
+  async putModel(e, buf) { const id = e.id || newId(); if (buf) await putModel(id, buf); return this.put({ ...e, kind: 'model', id }); }
+  remove(id) { const m = save.get('char/' + id)?.kind === 'model'; save.del('char/' + id); if (m) delModel(id); }
+  export() { return JSON.stringify({ app: 'fuwatto-golf', v: 1, list: this.list.filter((e) => e.kind === 'studio').map(({ thumb, ...q }) => q) }); }
+  import(text) { const d = JSON.parse(text); if (d?.app !== 'fuwatto-golf' || !Array.isArray(d.list)) throw new Error('このアプリの文字ではありません'); let n = 0; for (const e of d.list) { const id = String(e?.id || newId()), q = entry(id, { ...e, kind: 'studio' }); if (q) { this.put({ ...q, thumb: save.get('char/' + id)?.thumb }); n++; } } return n; }
+}
+// 一覧の 1 人を、動かせる 3D キャラにする
+export async function makeCharacter(e, heads, onProgress) {
+  if (e.kind === 'model') { const url = URL.createObjectURL(new Blob([await getModel(e.id)])); try { const c = await ExternalCharacter.load(url, heads, { ...e }); onProgress?.(1); return c; } finally { URL.revokeObjectURL(url); } }
+  const c = await Character.load(e.base, heads, onProgress, e); c.name = e.name; return c;
 }
 export { SKINS };

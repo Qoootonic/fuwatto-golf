@@ -4,8 +4,8 @@
 // を足したもの。
 import * as THREE from 'three';
 
-export const PATTERNS = { none: '無地', stripe: 'ボーダー', pin: 'ピンストライプ', check: 'タータン', gingham: 'ギンガム', argyle: 'アーガイル', dot: 'ドット', star: '星', camo: 'もこもこ迷彩', grad: 'グラデーション', heart: 'ハート', flower: '花', sakura: '桜', leaf: 'リーフ', wave: '波', hound: '千鳥格子', leopard: 'ヒョウ柄', diag: 'ななめ縞', wide: '太ボーダー', tri: '三角', cross: 'クロス', drop: 'しずく', half: '左右切り替え' };
-export const TWO = ['check', 'argyle', 'camo', 'flower', 'sakura', 'leaf', 'leopard', 'tri']; // 柄の色を 2 つ使うもの
+export const PATTERNS = { none: '無地', stripe: 'ボーダー', pin: 'ピンストライプ', check: 'タータン', gingham: 'ギンガム', argyle: 'アーガイル', dot: 'ドット', star: '星', camo: 'もこもこ迷彩', grad: 'グラデーション', heart: 'ハート', flower: '花', sakura: '桜', leaf: 'リーフ', wave: '波', hound: '千鳥格子', leopard: 'ヒョウ柄', diag: 'ななめ縞', wide: '太ボーダー', tri: '三角', cross: 'クロス', drop: 'しずく', half: '左右切り替え', multi: 'マルチ縦縞' };
+export const TWO = ['check', 'argyle', 'camo', 'flower', 'sakura', 'leaf', 'leopard', 'tri', 'multi']; // 柄の色を 2 つ使うもの
 const PID = Object.fromEntries(Object.keys(PATTERNS).map((k, i) => [k, i]));
 
 export const shared = { env: null, studio: null, uTime: { value: 0 }, uRimColor: { value: new THREE.Color('#dff1ff') } };
@@ -41,6 +41,7 @@ vec3 fabric(vec3 base, vec2 p){
   if(uPid==17){ return mix(base,uPat,band(fract(q.x*2.+q.y*2.),.5,.2)); }
   if(uPid==18){ return mix(base,uPat,band(fract(q.y*.75),.5,.25)); }
   if(uPid==19){ vec2 g=q*2.; f=fract(g); vec2 i=floor(g); float d=abs(f.x-.5)-f.y*.5; return mix(mod(i.x+i.y,2.)>.5?uPat:uPat2,base,step(0.,d)); }
+  if(uPid==23){ f=fract(q*1.6); vec3 c=mix(base,uPat,band(f.x,.2,.07)); c=mix(c,uPat2,band(f.x,.42,.035)); c=mix(c,uPat,band(f.x,.62,.025)); return mix(c,uPat2,band(f.x,.82,.08)); }
   if(uPid==20){ vec2 g=q*2.; float r=floor(g.y); f=abs(fract(vec2(g.x+mod(r,2.)*.5,g.y))-.5); return mix(base,uPat,aa(min(max(f.x-.065,f.y-.23),max(f.y-.065,f.x-.23))*.04)); }
   if(uPid==21){ vec2 g=q*2.; float r=floor(g.y); f=fract(vec2(g.x+mod(r,2.)*.5,g.y))-.5; f.y+=.08; float d=length(vec2(f.x*(1.+max(0.,f.y)*3.4),f.y*(f.y>0.?.62:1.)))-.19; return mix(base,uPat,aa(d*.04)); }
   if(uPid==22) return mix(base,uPat,step(0.,vRest.x));
