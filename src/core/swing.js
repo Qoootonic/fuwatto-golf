@@ -46,6 +46,22 @@ export const FIN = { L: [0.5, -0.8, 0.3], R: [-0.5, -0.8, 0.75] }; // フィニ�
 export const GRIP = { swing: { tl: 40, tr: 34, rl: -20, rr: 20 }, putt: { tl: 62, tr: 54, rl: -20, rr: 20 } }; // 握りの斜め具合と深さ（度）
 // 構え: 手元を肩の真下からどれだけ前に置くか(腕長比)と前傾角
 export const SETUP = { driver: { ahead: 0.12, tilt: 36 }, fuwa: { ahead: 0.12, tilt: 36 }, iron: { ahead: 0.18, tilt: 39 }, putter: { ahead: 0.16, tilt: 36 } };
+// ── 喜びのジャンプ ── しゃがむ→蹴る→浮く→ひざで受ける。腰の高さ y・足の高さ f・かかと heel・腕 arm・ひざの曲げ tuck を時刻から決める
+// n=回数（0 なら跳ばずにガッツポーズ） hi=跳ぶ高さ(m)
+const JG = 9.8, herm = (u, d, a, va, b, vb) => { const s = clamp(u / d, 0, 1), s2 = s * s, s3 = s2 * s; return (2 * s3 - 3 * s2 + 1) * a + (s3 - 2 * s2 + s) * d * va + (3 * s2 - 2 * s3) * b + (s3 - s2) * d * vb; };
+export const joyEnd = (n, hi) => 0.3 + n * (0.16 + Math.sqrt((8 * hi) / JG) + 0.17) + 2.1;
+export function joy(t, n, hi) {
+  const T = Math.sqrt((8 * hi) / JG), v = (JG * T) / 2, C = 0.3, P = 0.16, L = 0.17, e = 0.035, cyc = P + T + L, o = { y: 0, f: 0, heel: 0, tuck: 0, arm: 0, dip: 0, up: 0 }, low = n ? -0.13 : -0.05, end = C + n * cyc;
+  o.arm = smooth(C - 0.04, C + P + 0.1, t) * (1 - smooth(end + 1.1, end + 1.9, t));
+  if (t < C) o.y = herm(t, C, 0, 0, low, 0);
+  else if (t < end) {
+    const u = (t - C) % cyc; // いま何回目かに関係なく、同じ動きをくり返す
+    if (u < P) { o.y = herm(u, P, low, 0, e, v); o.heel = smooth(0.25, 1, u / P); }
+    else if (u < P + T) { const w = u - P, s = w / T; o.f = v * w - (JG * w * w) / 2; o.y = e + o.f; o.tuck = Math.sin(Math.PI * s) ** 1.3; o.heel = 1 - 0.55 * smooth(0.45, 1, s); o.up = Math.sin(Math.PI * s); }
+    else { const w = u - P - T; o.y = herm(w, L, e, -v, low, 0); o.heel = 0.45 * (1 - smooth(0, 0.5, w / L)); }
+  } else o.y = herm(t - end, 0.5, low, 0, 0, 0);
+  o.dip = clamp(-o.y / 0.13, 0, 1); return o;
+}
 export class Swinger {
   constructor(rig) { this.rig = rig; this.rest = rig.off.hips.clone(); this.cache = {}; this.girth = 0; }
   // 体の太さ(0〜1)。太い体ほどボールから離れて構え、腕の通り道を空ける
@@ -95,9 +111,9 @@ export class Swinger {
     }
     return out;
   }
-  relaxed(S, amt = 1) {
+  relaxed(S, amt = 1, fist = 0) {
     const sg = S === 'left' ? 1 : -1, out = {}, ax = V(0, 0, -sg);
-    [['Index', 14], ['Middle', 20], ['Ring', 26], ['Little', 30]].forEach(([f, a]) => { let s = 0; ['Proximal', 'Intermediate', 'Distal'].forEach((g, i) => { s += a * [1, 1.15, 0.6][i] * amt; out[S + f + g] = rot(ax, s * D2R); }); });
+    [['Index', 14], ['Middle', 20], ['Ring', 26], ['Little', 30]].forEach(([f, a]) => { let s = 0; ['Proximal', 'Intermediate', 'Distal'].forEach((g, i) => { s += lerp(a * [1, 1.15, 0.6][i] * amt, [80, 95, 62][i], fist); out[S + f + g] = rot(ax, s * D2R); }); });
     out[S + 'ThumbMetacarpal'] = rot(V(0, -sg, 0), -0.12); out[S + 'ThumbProximal'] = rot(V(0, -sg, 0), -0.25); out[S + 'ThumbDistal'] = rot(V(0, -sg, 0), -0.4);
     return out;
   }
@@ -231,33 +247,40 @@ export class Swinger {
   shift(dy) { this.rig.off.hips.y += dy; this.rig.fk(); }
 
   // 立ち姿: 左手でクラブを持ち、右手は腰
-  idle(id, spec, t, v = 0) {
+  idle(id, spec, t, v = 0, J = null) {
     const s = this.setup(id, spec), r = this.rig, m = r.m, b = Math.sin(t * 1.7), sw = Math.sin(t * 0.8), f = v ? -1 : 1;
-    this.torso({ px: -0.022 + sw * 0.004, py: 0.008 + b * 0.0012, yp: v ? 5 : -9, yc: v ? -4 : 7, sp: v ? 1.5 : 3.5, sc: (v ? -1 : -3.5) + sw * 0.5, tl: 0 }, 0);
-    r.q.upperChest.multiply(rot(AX.x, (b * 0.8 - 1) * D2R)); r.fk();
-    const hq = rot(AX.y, (v ? 3 : -7) * D2R + sw * 0.03).multiply(rot(AX.z, (v ? -2 : 5) * D2R)).multiply(rot(AX.x, (1 + b * 0.5) * D2R)); r.q.head.copy(hq); r.q.neck.copy(r.q.upperChest).slerp(hq, 0.5); r.fk();
+    const kl = r.m.leg / 0.79, dip = J ? J.dip : 0, A = J ? J.arm : 0, up = J ? J.up : 0;
+    this.torso({ px: -0.022 + sw * 0.004, py: 0.008 + b * 0.0012 + (J ? (J.y * kl) / r.m.leg : 0), pz: -0.075 * dip, yp: v ? 5 : -9, yc: v ? -4 : 7, sp: v ? 1.5 : 3.5, sc: (v ? -1 : -3.5) + sw * 0.5, tl: dip }, 17);
+    r.q.upperChest.multiply(rot(AX.x, (b * 0.8 - 1 - up * 5) * D2R)); r.fk();
+    const hq = rot(AX.y, (v ? 3 : -7) * D2R + sw * 0.03).multiply(rot(AX.z, (v ? -2 : 5) * D2R)).multiply(rot(AX.x, (1 + b * 0.5 + dip * 7 - up * 8 - A * 3) * D2R)); r.q.head.copy(hq); r.q.neck.copy(r.q.upperChest).slerp(hq, 0.5); r.fk();
     // クラブ: ヘッドを左前の地面へ
     const yaw = (v ? 38 : 32) * D2R, hy = r.p.leftUpperArm.y - m.arm * 0.985, lieA = spec.lie * D2R; let el = 1; for (let i = 0; i < 8; i++) el = Math.asin(clamp((hy - 0.004 - 0.085 * Math.sin(Math.max(0, el - lieA))) / s.Lg, 0.2, 0.97)); // つま先が芝に沈まない高さ
+    const lift = A * (0.45 + 0.55 * up); el -= lift * 0.42; // 喜ぶ間は、クラブを地面から浮かせる
     const out = V(Math.sin(yaw), 0, Math.cos(yaw)), D = out.clone().multiplyScalar(Math.cos(el)).add(V(0, -Math.sin(el), 0)), U = D.clone().negate();
     const F = out.clone().cross(V(0, 1, 0)).negate().normalize(); const cq = basis(F, U, F.clone().cross(U));
-    const H = V(r.p.leftUpperArm.x + 0.085, hy, r.p.leftUpperArm.z + 0.13); // 握りの中心
+    const H = V(r.p.leftUpperArm.x + 0.085, hy, r.p.leftUpperArm.z + 0.13).add(V(0.05, 0.13, 0.05).multiplyScalar(lift)); // 握りの中心
     const q = cq.clone().multiply(s.gl.q.clone().invert());
     r.arm('left', H.clone().sub(s.gl.c.clone().applyQuaternion(q)), V(0.6, -0.1, -0.8), q);
     // 右手を腰へ
     const hip = r.p.hips.clone().lerp(r.p.spine, 0.75), wq = V(-(v ? 0.215 : 0.178) , 0.035, 0.0).multiplyScalar(r.m.height / (v ? 1.54 : 1.41)).applyQuaternion(r.q.hips).add(hip);
     const rq = basis(V(-0.42, 0.62, -0.66).normalize(), V(0, 0, 0), V(0, 0, 0));
     const fx = V(0.38, -0.62, 0.69).normalize(), pal = V(1, 0.25, -0.3); pal.addScaledVector(fx, -pal.dot(fx)).normalize(); const X = fx.clone().negate(), Y = pal.clone().negate(), Zz = X.clone().cross(Y);
-    r.arm('right', wq, V(-1, 0.0, -0.45), basis(X, Y, Zz));
-    this.last = null; this.stand(v);
-    r.fk(); this.fingers('left', s.curl.left); this.fingers('right', this.relaxed('right', 0.9)); r.fk();
+    const rq0 = basis(X, Y, Zz); if (!A && !dip) r.arm('right', wq, V(-1, 0.0, -0.45), rq0);
+    else { // 腰から外を回して、こぶしを頭の横へ突き上げる
+      const S1 = r.p.rightUpperArm, a = m.arm, C = r.q.upperChest, top = V(-0.2, 0.86 + 0.08 * up - 0.1 * dip, 0.2).multiplyScalar(a).applyQuaternion(C).add(S1), mid = V(-0.72, 0.02, 0.62).multiplyScalar(a).applyQuaternion(C).add(S1), from = wq.clone().add(V(-0.03, -0.05, -0.02).multiplyScalar(dip * (1 - A)));
+      const f1 = V(0.1, 0.98, 0.05).normalize(), p1 = V(0.75, 0, 0.66); p1.addScaledVector(f1, -p1.dot(f1)).normalize(); const X1 = f1.clone().negate(), Y1 = p1.clone().negate(), q1 = C.clone().multiply(basis(X1, Y1, X1.clone().cross(Y1)));
+      const to = from.multiplyScalar((1 - A) ** 2).addScaledVector(mid, 2 * A * (1 - A)).addScaledVector(top, A * A); r.arm('right', to, V(-1, 0, -0.45).lerp(V(-0.9, -0.35, 0.3), A), rq0.slerp(q1, smooth(0.1, 0.9, A)));
+    }
+    this.last = null; this.stand(v, J);
+    r.fk(); this.fingers('left', s.curl.left); this.fingers('right', this.relaxed('right', 0.9, smooth(0.15, 0.7, A))); r.fk();
     return { phase: '待機', H, cq };
   }
-  stand(v) {
-    const r = this.rig; const k = r.m.leg / 0.79, mk = (S, x, z, yaw) => { const q = rot(AX.y, yaw * D2R), toe = V(x, r.restPos[S + 'Toes']?.y ?? 0.02, z), off = r.map[S + 'Toes'] ? r.off[S + 'Toes'] : V(0, 0, 0.1); return { p: toe.sub(off.clone().applyQuaternion(q)), q }; };
+  stand(v, J) {
+    const r = this.rig; const k = r.m.leg / 0.79, mk = (S, x, z, yaw) => { const R = S === 'right', q0 = rot(AX.y, yaw * D2R), tk = J ? J.tuck : 0, q = J ? q0.clone().multiply(rot(AX.x, (J.heel * 44 + tk * (R ? 26 : 4)) * D2R)) : q0, toe = V(x, (r.restPos[S + 'Toes']?.y ?? 0.02) + (J ? (J.f + tk * (R ? 0.13 : 0.035)) * k : 0), z - tk * (R ? 0.17 : 0.02) * k), off = r.map[S + 'Toes'] ? r.off[S + 'Toes'] : V(0, 0, 0.1); return { p: toe.sub(off.clone().applyQuaternion(q)), q, q0, tq: J ? q0.clone().slerp(q, clamp(J.f * 12, 0, 1)) : q }; };
     const z = this.rest.z + (r.map.leftToes ? r.off.leftToes.z : 0.1) - 0.02;
     const l = v ? mk('left', 0.15 * k, z + 0.03, 20) : mk('left', 0.105 * k, z + 0.055, 16), rr = v ? mk('right', -0.135 * k, z - 0.01, -16) : mk('right', -0.09 * k, z - 0.015, -10);
     const reach = r.m.leg * 0.998; for (const [S, f] of [['left', l], ['right', rr]]) { const d = r.p[S + 'UpperLeg'].distanceTo(f.p) - reach; if (d > 0) { r.off.hips.y -= d * 1.05; r.fk(); } }
-    const q = (f) => V(0, 0, 1).applyQuaternion(f.q); r.leg('left', l.p, q(l), l.q); r.leg('right', rr.p, q(rr), rr.q);
+    const q = (f) => V(0, 0, 1).applyQuaternion(f.q0); r.leg('left', l.p, q(l), l.q, l.tq); r.leg('right', rr.p, q(rr), rr.q, rr.tq);
   }
   // 左手の金具に対するクラブの取り付け位置（グリップ端が原点のクラブ用）
   mount(id, spec) { const g = this.setup(id, spec).gl, p = g.c.clone().add(V(0, 1, 0).applyQuaternion(g.q).multiplyScalar(g.at)); return { q: g.q.clone(), p }; }

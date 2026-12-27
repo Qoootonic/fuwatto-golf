@@ -9,7 +9,7 @@
     "preview": "vite preview --host",
     "bake": "node tools/bake/index.mjs",
     "bake:thumbs": "node tools/bake/clubthumbs.mjs", "bake:caddie": "node tools/bake/caddiethumb.mjs",
-    "bake:music": "node tools/bake/music.mjs",
+    "bake:voice": "python3 tools/bake/voice.py", "bake:music": "node tools/bake/music.mjs",
     "start": "node server/server.mjs",
     "check": "npm run check:game && npm run check:server && npm run check:chara",
     "check:game": "node tools/check/physics.mjs",

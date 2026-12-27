@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Humanoid } from './humanoid.js';
-import { Swinger } from './swing.js';
+import { Swinger, joy, joyEnd } from './swing.js';
 import { Springs } from './springs.js';
 import { Face, FACE_RECT } from './face.js';
 import { toon, setPattern } from './materials.js';
@@ -29,7 +29,7 @@ class Base {
   get duration() { return this.sw.duration(this.clubId, this.spec); }
   get ball() { return this.sw.setup(this.clubId, this.spec).ball; }
   update(dt) {
-    this.time += dt; const r = this.mode === 'idle' ? this.sw.idle(this.clubId, this.spec, this.time, this.gender === 'male' ? 1 : 0) : this.sw.pose(this.clubId, this.spec, this.t);
+    this.time += dt; const j = this.joy; if (j && (j.t += dt) > joyEnd(j.n, j.hi)) this.joy = null; const r = this.mode === 'idle' ? this.sw.idle(this.clubId, this.spec, this.time, this.gender === 'male' ? 1 : 0, this.joy ? joy(j.t, j.n, j.hi) : null) : this.sw.pose(this.clubId, this.spec, this.t);
     this.phase = r.phase; this.h.apply(); this.after?.(dt); return r;
   }
 }
