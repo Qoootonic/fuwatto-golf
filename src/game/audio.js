@@ -33,16 +33,16 @@ export function music(k) { if (want === k && (cur?.k === k || !ctx)) return; wan
 function bed() { // 風の 3 つの音のもと。ずっと鳴らし、大きさだけを変える
   const n = ctx.sampleRate * 7, b = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let p = 0, q = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; p = p * 0.985 + w * 0.1; q = q * 0.8 + w * 0.2; d[i] = p * 0.55 + q * 0.45; } const m = ctx.sampleRate / 4; for (let i = 0; i < m; i++) { const k = i / m; d[n - m + i] = d[n - m + i] * Math.sqrt(1 - k) + d[i] * Math.sqrt(k); } b.loopFrom = 0.25; }
   const ch = (type, f, q, rate) => { const s = ctx.createBufferSource(), l = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; s.loop = true; s.loopStart = 0.25; s.loopEnd = 7; s.playbackRate.value = rate; l.type = type; l.frequency.value = f; l.Q.value = q; g.gain.value = 0; s.connect(l).connect(g).connect(air); s.start(0, Math.random() * 5); return { s, l, g }; };
-  return { wind: ch('lowpass', 420, 0.6, 0.8), leaf: ch('highpass', 2400, 0.5, 1), pond: ch('bandpass', 620, 0.8, 0.55), t: 0, drip: 2, far: 14 };
+  return { wind: ch('lowpass', 420, 0.6, 0.8), leaf: ch('highpass', 2400, 0.5, 1), pond: ch('bandpass', 620, 0.8, 0.55), rain: ch('highpass', 1300, 0.4, 0.9), t: 0, drip: 2, far: 14 };
 }
 export async function birds(run, sing = true) {
-  if (course !== !!run) { course = !!run; if (ctx) apply(); } if (!ctx) return; if (!run) { fade(nature); nature = null; for (const k of ['wind', 'leaf', 'pond']) if (env3) { env3[k].g.gain.setTargetAtTime(0, now(), 0.3); env3[k].s.stop(now() + 1.6); } env3 = null; return; }
+  if (course !== !!run) { course = !!run; if (ctx) apply(); } if (!ctx) return; if (!run) { fade(nature); nature = null; for (const k of ['wind', 'leaf', 'pond', 'rain']) if (env3) { env3[k].g.gain.setTargetAtTime(0, now(), 0.3); env3[k].s.stop(now() + 1.6); } env3 = null; return; }
   env3 ??= bed(); if (!sing) { fade(nature); nature = null; quiet = true; return; } quiet = false; if (nature) return; const me = (nature = {}), b = await get('birds'); if (b && nature === me) { const v = ctx.createGain(); v.gain.value = 3.4; v.connect(air); Object.assign(me, loop(b, LOOP.birds, v)); }
 }
 const blip = (f, d, v, to, at = 0) => tone(f, d, { v, to, at, a: 0.012, dst: air });
-export function ambient(dt, { wind = 0, trees = 0, pond = 99, up = 0 }) { // 毎フレーム呼ぶ。wind: 風速 / trees: 近くの木の多さ 0..1 / pond: 水辺までの m / up: 地面からの高さ
+export function ambient(dt, { wind = 0, trees = 0, pond = 99, up = 0, rain = 0 }) { // 毎フレーム呼ぶ。wind: 風速 / trees: 近くの木の多さ 0..1 / pond: 水辺までの m / up: 地面からの高さ
   if (course && ctx && !env3) birds(true, !quiet); const e = env3; if (!e || !on.env) return; e.t -= dt; const near = clamp01(1 - (pond - 4) / 34);
-  if (e.t <= 0) { e.t = 0.5 + Math.random() * 1.3; const gust = 0.55 + Math.random() * 0.75, w = Math.min(1, (0.16 + wind / 8 + Math.min(0.5, up / 60)) * gust), t = now(); e.wind.g.gain.setTargetAtTime(0.75 * w, t, 0.7); e.wind.l.frequency.setTargetAtTime(260 + 620 * w, t, 0.7); e.leaf.g.gain.setTargetAtTime(0.5 * w * (0.2 + 0.8 * trees), t, 0.45); e.pond.g.gain.setTargetAtTime(0.4 * near * (0.7 + 0.5 * Math.random()), t, 0.5); }
+  if (e.t <= 0) { e.t = 0.5 + Math.random() * 1.3; const gust = 0.55 + Math.random() * 0.75, w = Math.min(1, (0.16 + wind / 8 + Math.min(0.5, up / 60)) * gust), t = now(); e.wind.g.gain.setTargetAtTime(0.75 * w, t, 0.7); e.wind.l.frequency.setTargetAtTime(260 + 620 * w, t, 0.7); e.rain.g.gain.setTargetAtTime(rain * (0.3 + 0.08 * gust), t, 0.6); e.leaf.g.gain.setTargetAtTime(0.5 * w * (0.2 + 0.8 * trees), t, 0.45); e.pond.g.gain.setTargetAtTime(0.4 * near * (0.7 + 0.5 * Math.random()), t, 0.5); }
   if (near > 0.1 && (e.drip -= dt) <= 0) { e.drip = 0.25 + Math.random() * 1.1; blip(380 + Math.random() * 420, 0.09, 0.07 * near, 700 + Math.random() * 600); }
   if ((e.far -= dt) <= 0) { e.far = 26 + Math.random() * 34; if (Math.random() < 0.6) { blip(1500, 0.07, 0.035, 1100); blip(2300, 0.05, 0.02, 1900); } else for (let i = 0; i < 3; i++) blip(620, 0.2, 0.035, 480, i * 0.42); } // 遠くの組の打球音か、カラス
 }

@@ -5,9 +5,10 @@ import { clamp, lerp, smooth } from '../core/math.js';
 import { getGfx } from '../core/gfx.js';
 import { noise, rng, S } from './terrain.js';
 import { THEMES } from './data/themes.js';
+import { skyLook } from './data/skies.js';
 export const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.92, envMapIntensity: 0.45, ...o });
 // 芝の色（光を当てる前の値）。地面の絵と、立体の葉の両方がこれを使う
-export let LOOK = THEMES.mountain, TURF = LOOK.turf; export const setLook = (k) => { LOOK = THEMES[k] || THEMES.mountain; TURF = LOOK.turf; LOOK.key = k; };
+export let LOOK = THEMES.mountain, TURF = LOOK.turf; export const setLook = (k, sky) => { LOOK = skyLook(THEMES[k] || THEMES.mountain, sky); TURF = LOOK.turf; LOOK.key = k; };
 
 export const LEAN = { on: false }; // 動きが重い端末では true になり、立体の芝と細かい木を減らす
 

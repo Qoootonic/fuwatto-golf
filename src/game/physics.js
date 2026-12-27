@@ -8,6 +8,7 @@ export const GROUND = {
   [S.TEE]: { e: 0.32, f: 0.6, mu: 0.3, lie: 1 }, [S.FAIR]: { e: 0.32, f: 0.6, mu: 0.3, lie: 1 }, [S.SEMI]: { e: 0.27, f: 0.64, mu: 0.42, lie: 0.95 }, [S.ROUGH]: { e: 0.19, f: 0.7, mu: 0.6, lie: 0.86 },
   [S.SAND]: { e: 0.04, f: 0.82, mu: 1.1, lie: 0.7 }, [S.GREEN]: { e: 0.27, f: 0.58, mu: 0.062, lie: 1 }, [S.OB]: { e: 0.2, f: 0.52, mu: 0.45, lie: 1 }, [S.WATER]: { e: 0, f: 1, mu: 2, lie: 1 },
 };
+const CALM = { mu: 1, green: 1, e: 1, air: 1 };
 export const rollSpeed = (d) => Math.sqrt(2 * GROUND[S.GREEN].mu * G * d); // 平らなグリーンで d(m) 転がる初速
 
 // 打ち出し。speed=m/s, up=打ち出し角, back=逆回転, side=横回転(+で右へ曲がる), dir=向き(ラジアン、+で右)
@@ -15,7 +16,7 @@ export function launch({ x, y, z }, { speed, up, dir, back = 0, side = 0, drag =
   const c = Math.cos(up) * speed; return { k, skips: 0, x, y, z, vx: Math.cos(dir) * c, vy: Math.sin(up) * speed, vz: Math.sin(dir) * c, back, side, drag, air: !putt, putt, t: 0, stop: false, land: null, events: [], bounce: 0 };
 }
 export class Sim {
-  constructor(terrain, { wind = [0, 0], pin = null, clock = null } = {}) { this.T = terrain; this.clock = clock; /* パターゴルフの動くかべの時刻 */ this.wind = wind; this.pin = pin; }
+  constructor(terrain, { wind = [0, 0], pin = null, clock = null } = {}) { this.T = terrain; this.wx = terrain?.wx || CALM; /* 天気 */ this.clock = clock; /* パターゴルフの動くかべの時刻 */ this.wind = wind; this.pin = pin; }
   step(b) {
     if (b.stop) return; b.t += DT; b.events.length = 0; const T = this.T; if (b.air) this.fly(b); else this.roll(b);
     if (!Number.isFinite(b.x + b.y + b.z)) { b.stop = true; b.end = S.OB; } if (b.t > 60) this.rest(b);
@@ -23,7 +24,7 @@ export class Sim {
   }
   windAt(h, w = 1) { const k = (0.45 + 0.75 * smooth(0, 32, h)) * w; return [this.wind[0] * k, this.wind[1] * k]; }
   fly(b) {
-    const T = this.T, g0 = T ? T.height(b.x, b.z) : 0, [wx, wz] = this.windAt(b.y - g0, b.k?.wind), rx = b.vx - wx, ry = b.vy, rz = b.vz - wz, v = Math.hypot(rx, ry, rz), h = Math.hypot(rx, rz) || 1e-6, k = DRAG * b.drag * v, l = LIFT * b.drag * Math.min(b.back, 1.15) * v, sd = 0.0022 * b.drag * b.side * v;
+    const T = this.T, g0 = T ? T.height(b.x, b.z) : 0, [wx, wz] = this.windAt(b.y - g0, b.k?.wind), rx = b.vx - wx, ry = b.vy, rz = b.vz - wz, v = Math.hypot(rx, ry, rz), h = Math.hypot(rx, rz) || 1e-6, k = DRAG * b.drag * this.wx.air * v, l = LIFT * b.drag * Math.min(b.back, 1.15) * v, sd = 0.0022 * b.drag * b.side * v;
     // 揚力は進行方向に直角で上向き、横回転は水平に曲げる
     b.vx += (-k * rx - (l * rx * ry) / h - rz * sd) * DT; b.vy += (-G - k * ry + l * h) * DT; b.vz += (-k * rz - (l * rz * ry) / h + rx * sd) * DT;
     const px = b.x, py = b.y, pz = b.z; b.x += b.vx * DT; b.y += b.vy * DT; b.z += b.vz * DT; b.back *= 1 - 0.09 * DT;
@@ -38,12 +39,12 @@ export class Sim {
     if (!b.land) b.land = { x: b.x, y: b.y, z: b.z, s }; b.events.push({ k: 'bounce', s, v: -vn, n: b.bounce }); b.bounce++;
     // 逆回転は前への勢いを削り、強ければ少し戻る
     const bite = (s === S.GREEN ? 7.5 : s === S.SAND ? 0 : 4.5) * Math.max(-0.5, b.back - 0.35) * hard, nt = Math.max(-1.6, tv * (1 - P.f * (0.55 + 0.45 * hard)) - bite); tx *= nt / tv; ty *= nt / tv; tz *= nt / tv; b.back *= 0.42; b.side *= 0.3;
-    const up = -vn * Math.min(0.8, P.e * (b.k?.hop ?? 1)) * (1 - 0.35 * hard); if (up > 0.55) { b.vx = tx + nx * up; b.vy = ty + ny * up; b.vz = tz + nz * up; } else { b.air = false; b.vx = tx; b.vz = tz; b.vy = 0; }
+    const up = -vn * Math.min(0.8, P.e * this.wx.e * (b.k?.hop ?? 1)) * (1 - 0.35 * hard); if (up > 0.55) { b.vx = tx + nx * up; b.vy = ty + ny * up; b.vz = tz + nz * up; } else { b.air = false; b.vx = tx; b.vz = tz; b.vy = 0; }
   }
   roll(b) {
-    const T = this.T, s = T.surface(b.x, b.z), P = T.putt && s === S.SAND ? { mu: 0.3 } : GROUND[s], [gx, gz] = T.grad(b.x, b.z), v = Math.hypot(b.vx, b.vz), sl = Math.hypot(gx, gz);
-    if (v < 0.045 && (0.714 * sl) / (1 + sl * sl) <= P.mu) return this.rest(b);
-    const k = 0.714 * G / (1 + sl * sl); b.vx -= gx * k * DT; b.vz -= gz * k * DT; const dv = (s === S.GREEN && !b.putt ? P.mu + 0.2 * clamp((v - 0.6) / 2.4, 0, 1) : P.mu) * (b.k?.run ?? 1) * G * DT, v2 = Math.hypot(b.vx, b.vz); if (v2 <= dv) { b.vx = b.vz = 0; } else { b.vx *= 1 - dv / v2; b.vz *= 1 - dv / v2; }
+    const T = this.T, s = T.surface(b.x, b.z), P = T.putt && s === S.SAND ? { mu: 0.3 } : GROUND[s], wet = s === S.GREEN ? this.wx.green : this.wx.mu, [gx, gz] = T.grad(b.x, b.z), v = Math.hypot(b.vx, b.vz), sl = Math.hypot(gx, gz);
+    if (v < 0.045 && (0.714 * sl) / (1 + sl * sl) <= P.mu * wet) return this.rest(b);
+    const k = 0.714 * G / (1 + sl * sl); b.vx -= gx * k * DT; b.vz -= gz * k * DT; const dv = (s === S.GREEN && !b.putt ? P.mu + 0.2 * clamp((v - 0.6) / 2.4, 0, 1) : P.mu) * wet * (b.k?.run ?? 1) * G * DT, v2 = Math.hypot(b.vx, b.vz); if (v2 <= dv) { b.vx = b.vz = 0; } else { b.vx *= 1 - dv / v2; b.vz *= 1 - dv / v2; }
     const px = b.x, pz = b.z; b.x += b.vx * DT; b.z += b.vz * DT; const y = T.height(b.x, b.z) + R;
     if (v > 5 && !T.putt && b.y + b.vy * DT - y > 0.02) { b.air = true; b.vy = gx * b.vx + gz * b.vz; } else { b.vy = (y - b.y) / DT; b.y = y; if (b.vy > 6) b.vy = 6; }
     if (this.pin) this.cup(b, px, pz); if (T.touch) { if (!b.stop) { const x = b.x, z = b.z; T.touch(b, this.clock); if (b.x !== x || b.z !== z) b.y = T.height(b.x, b.z) + R; if (b.held > 50) this.rest(b); } } else this.trunk(b);
