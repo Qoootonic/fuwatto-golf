@@ -29,3 +29,15 @@ export function clubBySim(terrain, wind, from, pin, dir, eff) {
     for (const p of q.power < 1 ? [q.power] : [1, 0.9]) { const b = sim.run(shoot(terrain, from, { ...q, power: p }, eff)), bad = b.end === S.WATER || b.end === S.OB ? 200 : b.end === S.SAND ? 25 : b.end === S.ROUGH ? 6 : 0, v = dist(b, pin) + bad - p * 6; if (!best || v < best.v) best = { club: c.id, power: p, v }; } }
   return best || { club: 'sw', power: 0.3 };
 }
+// 最初に向く所。1 打で届かない・まっすぐだと林に入るホールでは、コースの中心線の上を狙う
+export function aimPoint(terrain, from, pin, reach = 200) {
+  const d = dist(from, pin), s = terrain.surface(from.x, from.z); if (s === S.GREEN || d < reach * YD * 1.1) return pin;
+  const r = Math.min(reach * YD * 1.06, d - 45); let x = from.x, z = from.z; while (x < pin.x && Math.hypot(x - from.x, (z = terrain.cz(x)) - from.z) < r) x += 2; return { x, z };
+}
+// コンピューターの 1 打。skill: { err: 向きのずれ, pow: 強さのずれ, wind: 風を読む割合 } / rnd: 0..1 の乱数
+export function cpuShot(terrain, wind, from, pin, skill, rnd) {
+  const g = () => (rnd() + rnd() + rnd()) / 1.5 - 1, d = dist(from, pin), green = terrain.surface(from.x, from.z) === S.GREEN, goal = aimPoint(terrain, from, pin), s = { club: green ? 'pt' : clubByDistance(terrain, from, d < 230 * YD ? pin : goal), dir: Math.atan2(goal.z - from.z, goal.x - from.x), err: 0, range: puttRange(d) };
+  const w = wind.map((v) => v * skill.wind); s.power = powerFor(terrain, w, from, s, goal); s.dir += windFix(terrain, w, null, from, s); const sim = new Sim(terrain, { wind, pin: [pin.x, pin.z] });
+  if (!green) for (const k of [0.9, 0.8, 0.7]) { const e = sim.run(shoot(terrain, from, s)).end; if (e !== S.WATER && e !== S.OB) break; s.power *= k; }
+  s.power = clamp(s.power * (1 + g() * skill.pow * (green ? 0.8 : 1)), 0.02, 1); s.err = clamp(g() * skill.err * (green ? 0.45 : 1), -1, 1); return { s, b: sim.run(shoot(terrain, from, s)) };
+}
