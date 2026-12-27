@@ -1,4 +1,5 @@
 // ゲームの進行: タイトル → 遊び方を選ぶ → 狙う → 打つ → 飛ぶ → … → 結果
+import { LEAN } from './flora.js';
 import * as THREE from 'three';
 import { getGfx } from '../core/gfx.js';
 import { loadClubHeads } from '../core/loader.js';
@@ -81,7 +82,7 @@ class Game {
   get climb() { return this.T.height(...this.pin) - (this.pos.y - R); }
   // ── 狙う ──
   ready() { // 次の 1 打の準備
-    this.ch.mood = null; this.phase = 'aim'; this.flying = false; this.top = false; this.ctl.reset(); this.spin = [0, 0]; this.face(); this.lie = this.T.surface(this.pos.x, this.pos.z); this.trail.pts = []; this.fix = 0;
+    this.ch.mood = null; this.phase = 'aim'; this.flying = false; this.top = false; this.ctl.reset(); this.spin = [0, 0]; this.face(); this.lie = this.T.surface(this.pos.x, this.pos.z); this.trail.pts = []; this.fix = 0; this.W.lawn.place(this.pos, this.dir);
     this.club = this.set.mode === 'easy' ? clubBySim(this.T, this.wind, this.pos, this.P, this.dir, this.eff).club : clubByDistance(this.T, this.pos, this.P); if (this.club === 'pt') this.club = this.bag.find((c) => c.putter).id; this.setModel(); this.ch.mode = 'swing'; this.ch.t = 0; this.ch.warp = true; this.camNow = true; this.aim(); this.hud.play();
   }
   // バッグの中身: ふつうのクラブ全部と、持っていて入れてある特別なクラブ（遠くへ飛ぶ順）。パターは 1 本だけ
@@ -192,7 +193,7 @@ class Game {
   }
   topOf() { const m = CLUB[this.club].model; if (this.tk !== m) { this.tk = m; const k = this.ch.sw.setup(m, CLUBS[m]).tracks.keys, im = this.ch.sw.impact(m, this.ch.spec); this.tv = Math.max(...k.filter((q) => q.t < im && /トップ/.test(q.n)).map((q) => q.t), 0) || im * 0.6; } return this.tv; }
   adapt(n) { // 重いときは画面の細かさを下げる
-    this.fc = (this.fc || 0) + 1; if (!this.fs) this.fs = n; if (n - this.fs < 2500) return; const fps = (this.fc * 1000) / (n - this.fs); this.fs = n; this.fc = 0; this.fps = fps; if (document.visibilityState !== 'visible') return; const lo = fps < 40, hi = fps > 57; this.lows = lo ? (this.lows || 0) + 1 : 0; if (this.lows >= 2 && this.pr > 1) { this.pr = Math.max(1, this.pr - 0.25); this.lows = 0; this.cap = this.pr; this.layout(); } else if (hi && !this.cap && this.pr < Math.min(devicePixelRatio, 2)) { this.pr = Math.min(this.pr + 0.25, Math.min(devicePixelRatio, 2)); this.layout(); }
+    this.fc = (this.fc || 0) + 1; if (!this.fs) this.fs = n; if (n - this.fs < 2500) return; const fps = (this.fc * 1000) / (n - this.fs); this.fs = n; this.fc = 0; this.fps = fps; if (document.visibilityState !== 'visible') return; const lo = fps < 40, hi = fps > 57; this.lows = lo ? (this.lows || 0) + 1 : 0; if (this.lows >= 2 && this.pr > 1) { this.pr = Math.max(1, this.pr - 0.25); this.lows = 0; this.cap = this.pr; this.layout(); } else if (this.lows >= 2 && !LEAN.on) { LEAN.on = true; this.lows = 0; if (this.W) { this.W.lawn.trim(); this.W.forest.near.x = 1e9; } } else if (hi && !this.cap && this.pr < Math.min(devicePixelRatio, 2)) { this.pr = Math.min(this.pr + 0.25, Math.min(devicePixelRatio, 2)); this.layout(); }
   }
   layout() { const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.pr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.clearViewOffset(); this.cam.updateProjectionMatrix(); this.hud?.controls(); }
   // ── 入力 ──

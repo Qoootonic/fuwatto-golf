@@ -134,6 +134,7 @@ src/game/          ゲーム
   data/gear.js     お店の道具とレベルの計算     data/rivals.js   ライバルの強さ
   physics.js       ボールの物理（描画と無関係。同じ入力なら必ず同じ結果）
   terrain.js       地形   shot.js  打ち出しの計算・補正・クラブ選び   controls.js  3 つの打ち方
+  flora.js          芝・木・茂み・草花の形と色
   world.js fx.js audio.js hud.js app.js   景色・演出・音・表示・進行
 server/server.mjs  配布と同期のサーバー
 tools/bake/        体・服・髪・クラブの形を作るコード（npm run bake）
@@ -141,6 +142,7 @@ tools/check/       自動の点検
 ```
 
 - **クラブを増やす** … `src/game/data/clubs.js` に 1 行足します。距離（`carry`、ヤード）を書けば初速は自動で決まります。1500 ヤードのようなクラブは `drag` を小さくします。名前つきの特別なクラブは `special: true` と `price`・専用の `model` を付けます。形は `tools/bake/specials.mjs`、色と部品は `src/core/specials.js` に作り、`npm run bake` のあと `npm run bake:thumbs`（お店の絵）を実行します。
+- **芝や木の見た目** … 芝の色は `src/game/flora.js` の `TURF`、砂・岩・水は `src/game/world.js` です。芝の模様と葉の絵は起動時に描くので、画像ファイルはありません。葉を 1 枚ずつ立てるのはボールのまわりだけで、動きが重い端末では自動で減らします。
 - **曲を変える** … 譜面は `tools/bake/music.mjs` です。直したら `npm run bake:music` で録音し直します（`fluidsynth`・`fluid-soundfont-gm`・`ffmpeg` が必要。ゲームを動かすだけなら不要）。長さを変えたら、`src/game/audio.js` の `LOOP` も合わせます。
 - **ホールを増やす** … `src/game/data/courses.js` に、`mk()` で 1 行足します（中心線・グリーン・池・バンカーの数値）。地形、景色、地図、当たり判定は全部ここから作られます。`npm run check:game` が、ピンの場所や傾きの無理を調べ、自動とライバルで回って打数を確かめます。2 つめのコースを足すには、画面にコース選びを作る必要があります。
 - **道具・ライバルを増やす** … `data/gear.js`・`data/rivals.js` に 1 行足すと、画面に並びます。
