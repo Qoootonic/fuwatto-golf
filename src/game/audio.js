@@ -1,7 +1,7 @@
 // 効果音と曲。曲・短い曲・歓声・鳥の声は、サウンドフォントで録音した public/audio/*.mp3（作るのは tools/bake/music.mjs）
 // 打球や着地の音は、強さで変わるように、その場で合成する
 import { BASE } from '../core/loader.js';
-let ctx, out, se, bgm, air, vo, buf, talk = null, vmap = null, vbuf = null, course = false, env3 = null, on = { se: true, bgm: true, env: true, voice: true }, want = null, cur = null, jin = null, nature = null;
+let quiet = false, ctx, out, se, bgm, air, vo, buf, talk = null, who = 'koharu', vmap = null, vbuf = null, course = false, env3 = null, on = { se: true, bgm: true, env: true, voice: true }, want = null, cur = null, jin = null, nature = null;
 const now = () => ctx.currentTime, semi = (n) => 440 * 2 ** ((n - 69) / 12);
 const LOOP = { title: 66.206897, front: 76.8, back: 68.571429, rival: 60, relax: 55.384615, birds: 32 }, LV = 0.62; // くり返しの長さ（秒）は音声と合わせる
 const JINGLE = { nice: 0, win: 1, sad: 2, clap: 3, great: 4, clear: 5, lose: 6, buy: 7, level: 8 }, VOL = { nice: 0.55, win: 0.8, sad: 0.8, clap: 0.9, great: 0.85, clear: 0.9, lose: 0.85, buy: 0.75, level: 0.75 }; // 4 秒ごとに並んでいる
@@ -13,7 +13,7 @@ export function unlock() { // iPhone は最初の指のタッチでしか音を�
     // 野外らしい、短くてやわらかい響き
     const n = Math.floor(ctx.sampleRate * 0.9), ir = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const q = ir.getChannelData(c); let l = 0; for (let i = 0; i < n; i++) { const t = i / n; l += ((Math.random() * 2 - 1) - l) * (0.5 - 0.42 * t); q[i] = l * (1 - t) ** 3.2 * (i < 0.012 * ctx.sampleRate ? 0 : 1); } }
     const v = ctx.createConvolver(), w = ctx.createGain(); v.buffer = ir; w.gain.value = 0.3; se.connect(v).connect(w).connect(out); apply();
-    get('jingle').then((q) => (jin = q)); fetch(`${BASE}audio/voice.json`).then((r) => (r.ok ? r.json() : null)).then(async (m) => { if (m) { vbuf = await get('voice'); vmap = vbuf && m; } }).catch(() => {}); document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {}); }); // 画面を離れたら止める
+    get('jingle').then((q) => (jin = q)); voiceOf(who); document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {}); }); // 画面を離れたら止める
   }
   if (ctx.state !== 'running') ctx.resume().catch(() => {}); if (want && !cur) start();
 }
@@ -35,13 +35,13 @@ function bed() { // 風の 3 つの音のもと。ずっと鳴らし、大きさ
   const ch = (type, f, q, rate) => { const s = ctx.createBufferSource(), l = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; s.loop = true; s.loopStart = 0.25; s.loopEnd = 7; s.playbackRate.value = rate; l.type = type; l.frequency.value = f; l.Q.value = q; g.gain.value = 0; s.connect(l).connect(g).connect(air); s.start(0, Math.random() * 5); return { s, l, g }; };
   return { wind: ch('lowpass', 420, 0.6, 0.8), leaf: ch('highpass', 2400, 0.5, 1), pond: ch('bandpass', 620, 0.8, 0.55), t: 0, drip: 2, far: 14 };
 }
-export async function birds(run) {
+export async function birds(run, sing = true) {
   if (course !== !!run) { course = !!run; if (ctx) apply(); } if (!ctx) return; if (!run) { fade(nature); nature = null; for (const k of ['wind', 'leaf', 'pond']) if (env3) { env3[k].g.gain.setTargetAtTime(0, now(), 0.3); env3[k].s.stop(now() + 1.6); } env3 = null; return; }
-  env3 ??= bed(); if (nature) return; const me = (nature = {}), b = await get('birds'); if (b && nature === me) { const v = ctx.createGain(); v.gain.value = 3.4; v.connect(air); Object.assign(me, loop(b, LOOP.birds, v)); }
+  env3 ??= bed(); if (!sing) { fade(nature); nature = null; quiet = true; return; } quiet = false; if (nature) return; const me = (nature = {}), b = await get('birds'); if (b && nature === me) { const v = ctx.createGain(); v.gain.value = 3.4; v.connect(air); Object.assign(me, loop(b, LOOP.birds, v)); }
 }
 const blip = (f, d, v, to, at = 0) => tone(f, d, { v, to, at, a: 0.012, dst: air });
 export function ambient(dt, { wind = 0, trees = 0, pond = 99, up = 0 }) { // 毎フレーム呼ぶ。wind: 風速 / trees: 近くの木の多さ 0..1 / pond: 水辺までの m / up: 地面からの高さ
-  if (course && ctx && !env3) birds(true); const e = env3; if (!e || !on.env) return; e.t -= dt; const near = clamp01(1 - (pond - 4) / 34);
+  if (course && ctx && !env3) birds(true, !quiet); const e = env3; if (!e || !on.env) return; e.t -= dt; const near = clamp01(1 - (pond - 4) / 34);
   if (e.t <= 0) { e.t = 0.5 + Math.random() * 1.3; const gust = 0.55 + Math.random() * 0.75, w = Math.min(1, (0.16 + wind / 8 + Math.min(0.5, up / 60)) * gust), t = now(); e.wind.g.gain.setTargetAtTime(0.75 * w, t, 0.7); e.wind.l.frequency.setTargetAtTime(260 + 620 * w, t, 0.7); e.leaf.g.gain.setTargetAtTime(0.5 * w * (0.2 + 0.8 * trees), t, 0.45); e.pond.g.gain.setTargetAtTime(0.4 * near * (0.7 + 0.5 * Math.random()), t, 0.5); }
   if (near > 0.1 && (e.drip -= dt) <= 0) { e.drip = 0.25 + Math.random() * 1.1; blip(380 + Math.random() * 420, 0.09, 0.07 * near, 700 + Math.random() * 600); }
   if ((e.far -= dt) <= 0) { e.far = 26 + Math.random() * 34; if (Math.random() < 0.6) { blip(1500, 0.07, 0.035, 1100); blip(2300, 0.05, 0.02, 1900); } else for (let i = 0; i < 3; i++) blip(620, 0.2, 0.035, 480, i * 0.42); } // 遠くの組の打球音か、カラス
@@ -49,6 +49,9 @@ export function ambient(dt, { wind = 0, trees = 0, pond = 99, up = 0 }) { // 毎
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 // ── キャディの声 ── 録音があればそれを、なければ端末の日本語の声を使う。長さ（秒）を返す
 export function hush() { if (talk) { try { talk.stop(); } catch { /* もう終わっている */ } talk = null; } try { window.speechSynthesis?.cancel(); } catch { /* 使えない環境 */ } }
+export function voiceOf(id) { // 選んだキャディの録音だけを読む
+  if (who === id && (vmap || !ctx)) return; who = id; vmap = vbuf = null; if (!ctx) return; fetch(`${BASE}audio/voice_${id}.json`).then((r) => (r.ok ? r.json() : null)).then(async (m) => { if (!m || who !== id) return; const b = await get(`voice_${id}`); if (who === id && b) { vbuf = b; vmap = m; } }).catch(() => {});
+}
 export function speak(id, text) {
   hush(); if (!on.voice || !ctx || ctx.state !== 'running') return 0; const m = vmap?.[id];
   if (m) { const s = ctx.createBufferSource(); s.buffer = vbuf; s.connect(vo); s.start(0, m[0], m[1]); talk = s; const t = now(); if (on.bgm) { bgm.gain.cancelScheduledValues(t); bgm.gain.setTargetAtTime(level() * 0.5, t, 0.08); bgm.gain.setTargetAtTime(level(), t + m[1], 0.4); } return m[1]; }

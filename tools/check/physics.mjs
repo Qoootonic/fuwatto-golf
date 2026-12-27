@@ -15,12 +15,12 @@ if (PART === null) { // 表示のヤード = 平らな所で止まるまでの�
 // 全ホールは時間がかかるので、4 つに分けて同時に調べる（引数なしの親が、番号つきの子を動かす）
 if (PART === null) { const { spawn } = await import('node:child_process'); const rs = await Promise.all([0, 1, 2, 3].map((i) => new Promise((res) => { const q = spawn(process.execPath, [new URL(import.meta.url).pathname, String(i)]); let o = ''; q.stdout.on('data', (d) => (o += d)); q.stderr.on('data', (d) => (o += d)); q.on('close', (c) => res({ o, c })); }))); for (const q of rs) { console.log(q.o.trim()); if (q.c) ng++; } console.log(ng ? '\n不合格があります' : '\nすべて合格'); process.exit(ng ? 1 : 0); }
 for (const course of COURSES) for (const hole of course.holes) {
-  if (hole.no % 4 !== PART) continue;
+  if (hole.no % 4 !== PART || (process.env.COURSE && course.id !== process.env.COURSE)) continue;
   const t0 = performance.now(), T = new Terrain(hole), ms = performance.now() - t0; console.log(`── ${course.name} ${hole.no}番 格子${T.nx}×${T.nz} 木${T.trees.length}本 ${f(ms, 0)}ms`);
   const tee = { x: hole.tee.x, z: hole.tee.z }; tee.y = T.height(tee.x, tee.z) + R; ok(T.surface(tee.x, tee.z) === S.TEE, 'ティーの場所');
   for (const [px, pz] of hole.pins) { const g = T.grad(px, pz); ok(T.surface(px, pz) === S.GREEN && T.sdGreen(px, pz) < -3 && Math.hypot(...g) < 0.05, `ピン(${px},${pz}) グリーンの中・傾き${f(Math.hypot(...g) * 100)}%`); }
   let mx = 0; for (let x = hole.green.x - 13; x < hole.green.x + 13; x += 0.5) for (let z = hole.green.z - 11; z < hole.green.z + 11; z += 0.5) if (T.sdGreen(x, z) < -0.8) mx = Math.max(mx, Math.hypot(...T.grad(x, z))); ok(mx < 0.08, `グリーンの最大の傾き ${f(mx * 100)}%（止まれる限度 8.7%）`);
-  ok(hole.bunkers.every((b) => T.surface(b[0], b[1]) === S.SAND) && hole.water.every((b) => T.surface(b[0], b[1]) === S.WATER), '池とバンカーの場所');
+  ok(hole.bunkers.every((b) => T.surface(b[0], b[1]) === S.SAND) && hole.water.every((b) => T.surface(hole.island ? b[0] - b[2] + 7 : b[0], b[1]) === S.WATER) && (!hole.sea || T.surface(hole.green.x / 2, T.cz(hole.green.x / 2) + hole.sea.side * (hole.sea.edge + 25)) === S.WATER), '池とバンカーの場所');
   const pin = hole.pins[0], P = { x: pin[0], z: pin[1] }; console.log(`  全長 ${f(dist(tee, P) / YD, 0)}yd 高低差 ${f(T.height(...pin) - tee.y)}m`);
   // 自動で 1 ホール回る（初心者モードと同じ計算）
   const scores = []; let worst = 0, putts = 0; const N = hole.no === 1 ? 24 : 8; for (let k = 0; k < N; k++) {

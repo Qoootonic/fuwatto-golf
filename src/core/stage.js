@@ -10,13 +10,13 @@ export function makeEnv(renderer) {
   return shared.env;
 }
 // 空と雲（1 枚絵を球に貼る）。sea: 水平線より下の色
-export function makeSky(sea = ['#6fc3ea', '#3f9f6a']) {
+export function makeSky(sea = ['#6fc3ea', '#3f9f6a'], { g: G4 = ['#1557d6', '#2f8df2', '#8fd3ff', '#e6f8ff'], cloud: CL = '#ffffff', shade: SH = '#a9cdf5', n: CN = 17 } = {}) {
   const cv = document.createElement('canvas'); cv.width = 2048; cv.height = 1024; const c = cv.getContext('2d'); const g = c.createLinearGradient(0, 0, 0, 1024);
-  g.addColorStop(0, '#1557d6'); g.addColorStop(0.3, '#2f8df2'); g.addColorStop(0.46, '#8fd3ff'); g.addColorStop(0.505, '#e6f8ff'); g.addColorStop(0.51, sea[0]); g.addColorStop(1, sea[1]); c.fillStyle = g; c.fillRect(0, 0, 2048, 1024);
+  g.addColorStop(0, G4[0]); g.addColorStop(0.3, G4[1]); g.addColorStop(0.46, G4[2]); g.addColorStop(0.505, G4[3]); g.addColorStop(0.51, sea[0]); g.addColorStop(1, sea[1]); c.fillStyle = g; c.fillRect(0, 0, 2048, 1024);
   let s = 11; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const puff = (x, y, r, col, a) => { const q = c.createRadialGradient(x, y, r * 0.25, x, y, r); q.addColorStop(0, col + a); q.addColorStop(0.65, col + a); q.addColorStop(1, col + '00'); c.fillStyle = q; c.fillRect(x - r, y - r, r * 2, r * 2); };
-  const cloud = (x, y, w) => { const n = Math.round(9 + w / 18), P = []; for (let i = 0; i < n; i++) { const u = R() * 2 - 1, h = Math.sqrt(1 - u * u); P.push([x + u * w, y - h * w * 0.34 * R(), w * (0.13 + 0.17 * h * R() + 0.05)]); } for (const p of P) puff(p[0], p[1] + p[2] * 0.42, p[2] * 1.02, '#a9cdf5', 'b0'); for (const p of P) puff(p[0], p[1], p[2], '#ffffff', 'f2'); };
-  for (let i = 0; i < 17; i++) cloud(R() * 2048, 200 + R() * 270, 50 + R() * 95);
+  const puff = (X, y, r, col, a) => { for (const x of X < r ? [X, X + 2048] : X > 2048 - r ? [X, X - 2048] : [X]) { const q = c.createRadialGradient(x, y, r * 0.25, x, y, r); q.addColorStop(0, col + a); q.addColorStop(0.65, col + a); q.addColorStop(1, col + '00'); c.fillStyle = q; c.fillRect(x - r, y - r, r * 2, r * 2); } };
+  const cloud = (x, y, w) => { const n = Math.round(9 + w / 18), P = []; for (let i = 0; i < n; i++) { const u = R() * 2 - 1, h = Math.sqrt(1 - u * u); P.push([x + u * w, y - h * w * 0.34 * R(), w * (0.13 + 0.17 * h * R() + 0.05)]); } for (const p of P) puff(p[0], p[1] + p[2] * 0.42, p[2] * 1.02, SH, 'b0'); for (const p of P) puff(p[0], p[1], p[2], CL, 'f2'); };
+  for (let i = 0; i < CN; i++) cloud(R() * 2048, 200 + R() * 270, 50 + R() * 95);
   for (let i = 0; i < 26; i++) cloud(R() * 2048, 485 + R() * 14, 26 + R() * 40);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.mapping = THREE.EquirectangularReflectionMapping; return tex;
 }

@@ -8,11 +8,11 @@
     "build": "vite build",
     "preview": "vite preview --host",
     "bake": "node tools/bake/index.mjs",
-    "bake:thumbs": "node tools/bake/clubthumbs.mjs", "bake:caddie": "node tools/bake/caddiethumb.mjs",
+    "bake:thumbs": "node tools/bake/clubthumbs.mjs", "bake:mascots": "node tools/bake/mascots.mjs", "bake:caddie": "node tools/bake/caddiethumb.mjs", "bake:courses": "node tools/bake/coursethumb.mjs",
     "bake:voice": "python3 tools/bake/voice.py", "bake:music": "node tools/bake/music.mjs",
     "start": "node server/server.mjs",
     "check": "npm run check:game && npm run check:server && npm run check:chara && npm run check:acts",
-    "check:game": "node tools/check/physics.mjs",
+    "check:game": "node tools/check/physics.mjs && npm run check:tours", "check:tours": "node tools/check/tours.mjs",
     "check:server": "node tools/check/server.mjs",
     "check:chara": "node tools/check/check.mjs",
     "check:acts": "node tools/check/acts.mjs"
