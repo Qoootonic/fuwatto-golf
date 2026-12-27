@@ -19,9 +19,11 @@ export class Terrain {
   }
   init(hole) { // 広さと格子の線
     this.hole = hole; const T = hole.tee, G = hole.green, P = (this.path = new Path(hole.path || lineToPath(hole.line))), [a, b, c, d] = P.box(); T.a ??= 0; this.x0 = a - 10 - (hole.path ? 40 : 0); this.x1 = b + (hole.path ? 20 : 0); this.z0 = c - 110; this.z1 = d + 110;
-    P.table(this.x0 - 4, this.x1 + 4, this.z0 - 4, this.z1 + 4); this.SG = P.near(G.x, G.z).S; this.cw = (s) => P.w(clamp(s, P.s0, P.s1)); this.wd = this.cw; this.creeks = (hole.creeks || []).map((q) => new Band(q.p, q.w)); this.wet = !!(hole.water.length || this.creeks.length || hole.sea);
+    P.table(this.x0 - 4, this.x1 + 4, this.z0 - 4, this.z1 + 4); this.SG = P.near(G.x, G.z).S; this.cw = (s) => P.w(clamp(s, P.s0, P.s1)); this.wd = this.cw; this.creeks = (hole.creeks || []).map((q) => new Band(q.p, q.w)); this.wet = !!(hole.water.length || this.creeks.length || hole.sea); if (hole.path) hole.bunkers = hole.bunkers.filter((b) => this.sdWater(b[0], b[1])[0] > Math.min(b[2], b[3]) * 0.5 && Math.abs(P.near(b[0], b[1]).D) < hole.ob - 1); // 池や外にかかるバンカーは置かない
     // 道の高さを、面にひろげる。曲がり角の内側で、手前と先の高さが急に入れかわらないよう、近い所ほど重くまぜる
     { const Q = 8, nx = (this.bnx = Math.ceil((this.x1 - this.x0) / Q) + 4), nz = (this.bnz = Math.ceil((this.z1 - this.z0) / Q) + 4), B = (this.base = new Float32Array(nx * nz)), H = [...P.s].map((q) => P.h(q)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = this.x0 + (i - 1) * Q, z = this.z0 + (j - 1) * Q, D = []; let m = 1e9; for (let k = 0; k < P.n; k++) { const e = Math.hypot(P.x[k] - x, P.z[k] - z); D.push(e); if (e < m) m = e; } let u = 0, v = 0; for (let k = 0; k < P.n; k++) { const w = Math.exp(-(D[k] - m) / (3 + m * 0.16)); u += w; v += w * H[k]; } B[i * nz + j] = v / u; } }
+    // 池の水面は、まわりのいちばん低い岸より下に。うねりで低くなったフェアウェイに、水がかぶらないように
+    if (hole.path) for (const w of hole.water) { const c = Math.cos(w[4] || 0), n = Math.sin(w[4] || 0); let m = 1e9; for (let i = 0; i < 24; i++) { const t = i * 0.2618, u = Math.cos(t) * (w[2] * 1.12 + 7), v = Math.sin(t) * (w[3] * 1.12 + 7), x = w[0] + u * c - v * n, z = w[1] + u * n + v * c; if (Math.abs(P.near(x, z).D) < this.cw(P.S) + 8 && P.S > -8) m = Math.min(m, this.ground(x, z)); } w[5] = Math.min(w[5], m - 1.5); }
     // グリーンとティーのまわりは細かい格子
     const axis = (a, b, f) => { const o = [a]; while (o.at(-1) < b) o.push(o.at(-1) + f(o.at(-1))); return new Float64Array(o); }, near = (v, c, r) => Math.max(0, Math.abs(v - c) - r), M = hole.path ? 2.7 : 3;
     this.X = axis(this.x0, this.x1, (x) => Math.min(M, 0.5 + near(x, G.x, G.rx + 3) * 0.12, 0.9 + near(x, T.x, 9) * 0.12)); this.Z = axis(this.z0, this.z1, (z) => { const e = Math.max(c - 34 - z, z - d - 34, 0); return Math.min(4, 0.5 + near(z, G.z, G.rz + 3) * 0.1, (hole.path ? 2.3 : 1.2) + e * 0.08, hole.path ? 1 + near(z, T.z, 9) * 0.1 : 9); });
@@ -61,8 +63,9 @@ export class Terrain {
   grad(x, z) { const [i, j, u, v] = this.cell(x, z), N = this.N, n = this.nz, f = (k) => lerp(lerp(N[(i * n + j) * 2 + k], N[((i + 1) * n + j) * 2 + k], u), lerp(N[(i * n + j + 1) * 2 + k], N[((i + 1) * n + j + 1) * 2 + k], u), v); return [f(0), f(1)]; }
   surface(x, z) {
     const o = this.hole, P = this.path, { S: s, D: d } = P.near(x, z), in0 = s > P.s0 + 2 && s < P.s1 - 22 && x > this.x0 + 2 && x < this.x1 - 2 && z > this.z0 + 2 && z < this.z1 - 2;
-    if (o.sea && in0 && this.sdSea(x, z) < 2 && this.height(x, z) < o.sea.lv) return S.WATER; if (!in0 || Math.abs(d) > o.ob) return S.OB;
-    const [dw, lv] = this.sdWater(x, z); if (dw < 4 && this.height(x, z) < lv) return S.WATER; if (this.sdGreen(x, z) < 0) return S.GREEN; if (this.sdSand(x, z) < 0) return S.SAND; if (this.sdTee(x, z) < 0) return S.TEE; const f = this.sdFair(x, z); return f < 0 ? S.FAIR : f < 3.2 || this.sdGreen(x, z) < 2.2 ? S.SEMI : S.ROUGH;
+    if (o.sea && in0 && this.sdSea(x, z) < 2 && this.height(x, z) < o.sea.lv) return S.WATER; if (!in0) return S.OB;
+    const [dw, lv] = this.sdWater(x, z); if (dw < 4 && this.height(x, z) < lv) return S.WATER; if (Math.abs(d) > o.ob) return S.OB; // コースの外でも、池は池
+    if (this.sdGreen(x, z) < 0) return S.GREEN; if (this.sdSand(x, z) < 0) return S.SAND; if (this.sdTee(x, z) < 0) return S.TEE; const f = this.sdFair(x, z); return f < 0 ? S.FAIR : f < 3.2 || this.sdGreen(x, z) < 2.2 ? S.SEMI : S.ROUGH;
   }
   plant() { // 木を植える。コースの中・水・グリーンのまわりは避ける。keys: ここに 1 本 / woods: ここを林にする
     const o = this.hole, R = rng(o.seed * 7919 + 13), T = (this.trees = []), cells = (this.cells = new Map()), K = (THEMES[o.theme] || THEMES.mountain).trees, K0 = this.bk, P = this.path, G = o.green; let tries = 0;
