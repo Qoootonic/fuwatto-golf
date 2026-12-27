@@ -88,7 +88,9 @@ def make(part, parts, takes, who, only=None): # only: 録り直す文の id（�
     prompt = {}
     for c in who.split(','):
         for i, q in enumerate(('calm', 'joy')):
+            if c in CAST and refs[c][0] is None: q, i = 'joy', 1 # ふだんの見本が合わないときは、喜びの見本だけで両方を作る
             if c in CAST: prompt[c, q] = prompt[c, 'calm'] if refs[c][i] is None else m.create_voice_clone_prompt(ref_audio=f'{WORK}/ref_{c}_{q}{refs[c][i]}.wav', ref_text=CAST[c][2 + i])
+    for c in who.split(','): prompt.setdefault((c, 'calm'), prompt.get((c, 'joy')))
     todo = [(c, *q) for c in who.split(',') for q in items(c) if not only or f'{c}.{q[0]}' in only.split(',')]; start = 0
     while only and os.path.exists(path(todo[0][0], todo[0][2], todo[0][3], start)): start += 1
     for n in range(start, start + takes):
