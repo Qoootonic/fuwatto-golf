@@ -8,6 +8,8 @@
     "build": "vite build",
     "preview": "vite preview --host",
     "bake": "node tools/bake/index.mjs",
+    "bake:thumbs": "node tools/bake/clubthumbs.mjs",
+    "bake:music": "node tools/bake/music.mjs",
     "start": "node server/server.mjs",
     "check": "npm run check:game && npm run check:server && npm run check:chara",
     "check:game": "node tools/check/physics.mjs",

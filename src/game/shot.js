@@ -5,12 +5,12 @@ import { CLUB_LIST, CLUB, PUTT_RANGES } from './data/clubs.js';
 import { clamp } from '../core/math.js';
 // s: { club, power 0..1, err -1..1(+で右), dir, top(-1 逆回転 .. 1 順回転), curve(-1 左 .. 1 右), range(パター, ヤード) }
 export function shoot(terrain, from, s, eff = {}) {
-  const c = CLUB[s.club], e = s.err || 0, a = Math.abs(e); if (c.putter) return launch(from, { speed: rollSpeed(s.power * s.range * YD), up: 0, dir: s.dir + e * 0.045, putt: true });
+  const c = CLUB[s.club], e = (s.err || 0) * (c.miss ?? 1), a = Math.abs(e); if (c.putter) return launch(from, { speed: rollSpeed(s.power * s.range * YD), up: 0, dir: s.dir + e * 0.045, putt: true });
   const lie = lieOf(terrain, from, c, eff), g = terrain.grad(from.x, from.z), along = g[0] * Math.cos(s.dir) + g[1] * Math.sin(s.dir), across = -g[0] * Math.sin(s.dir) + g[1] * Math.cos(s.dir), miss = a > 0.6 ? 1 - (a - 0.6) * 0.5 : 1;
   const tee = terrain.surface(from.x, from.z) === S.TEE, up = ((c.launch * (1 - 0.12 * (s.top || 0))) * Math.PI) / 180 + (tee ? 0 : clamp(along, -0.35, 0.35) * 0.45); // 上り坂では高く、下り坂では低く出る
   return launch(from, { speed: speedFor(c, s.power * lie * miss * (eff.power ?? 1)), up: Math.max(0.03, up), dir: s.dir + e * 0.05, back: (c.spin - (s.top || 0) * 0.55) * (eff.spin ?? 1), side: (s.curve || 0) * 0.9 + e * 1.5 + (tee ? 0 : clamp(across, -0.4, 0.4) * 0.9), drag: c.drag ?? 1 });
 }
-export function lieOf(terrain, p, c, eff = {}) { const s = terrain.surface(p.x, p.z); let k = GROUND[s].lie; if (s === S.SAND && c.sand) k = c.sand; if (s === S.ROUGH) k = 1 - (1 - k) / (eff.rough ?? 1); if (c.model === 'driver' && s !== S.TEE && s !== S.FAIR) k -= 0.05; return k; }
+export function lieOf(terrain, p, c, eff = {}) { const s = terrain.surface(p.x, p.z); let k = GROUND[s].lie; if (s === S.SAND && c.sand) k = c.sand; if (s === S.ROUGH) k = 1 - (1 - k) / ((eff.rough ?? 1) * (c.rough ?? 1)); if ((c.model === 'driver' || c.wood) && s !== S.TEE && s !== S.FAIR) k -= 0.05; return k; }
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const puttRange = (d) => PUTT_RANGES.find((r) => r * YD > d * 1.25) || PUTT_RANGES.at(-1);
 // 風で流される分だけ向きをずらし、狙った線の上に落とす

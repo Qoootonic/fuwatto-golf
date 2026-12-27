@@ -1,5 +1,6 @@
 // クラブヘッド。原点=シャフト軸と地面の交点, +X=飛球方向(フェース), +Y=上, +Z=トウ
 import { ellipsoid, capsule, box, sphere, smin, smax, ss, len, clamp, mix } from './sdf.mjs';
+import { specialParts } from './specials.mjs';
 export const LIE = { driver: 50, fuwa: 50, iron: 58, putter: 69 };
 const A = Math.abs, FAR = 0.05;
 export function clubParts() {
@@ -62,5 +63,5 @@ export function clubParts() {
     const loc = (x, y, z) => { const p = [x - rb[0], y - rb[1], z - rb[2]]; return [p[0], p[0] * a50[0] + p[1] * a50[1] + p[2] * a50[2], p[1] * a50[2] * -1 + p[2] * a50[1]]; };
     P.push({ name: 'fuwa_ribbon', f: (x, y, z) => { const [u, v, w] = loc(x, y, z), a = A(u); const W = w - 0.012; const lp = (() => { const q = clamp((a - 0.004) / 0.032, 0, 1), hgt = 0.006 + 0.0125 * Math.sin(q * 2.2), cz = 0.0055 * Math.sin(q * Math.PI); const o = Math.max(A(v - q * 0.004) - hgt, a - 0.036, 0.002 - a), s = A(A(W) - cz) - 0.0016; return smax(o, s, 0.002); })(); const tl = (() => { const q = clamp(-v / 0.036, 0, 1); return smax(Math.max(A(a - 0.006 - q * 0.013) - 0.0055 - q * 0.002, v, -v - 0.036 + A(a - 0.02) * 0.9), A(W + 0.002 * Math.sin(q * 5)) - 0.0014, 0.0015); })(); const kn = ellipsoid([0, 0, 0.0005], [0.0065, 0.0075, 0.006])(u, v, W); const bnd = Math.max(A(len(u, w) - 0.0095) - 0.0014, A(v) - 0.006); return Math.min(smin(lp * 0.8, kn, 0.002), tl * 0.85, bnd); }, bounds: { min: [-0.045, 0.02, -0.09], max: [0.045, 0.1, 0.0] }, res: 0.0013, error: 0.00012, zone: () => [FAR, FAR] });
   }
-  return P;
+  return [...P, ...specialParts()];
 }

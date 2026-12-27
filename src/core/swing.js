@@ -118,7 +118,7 @@ export class Swinger {
   setup(id, spec) {
     const key = id; if (this.cache[key]) return this.cache[key];
     const r = this.rig, gl = this.grip('left', spec), gr = this.grip('right', spec), lie = spec.lie * D2R, arm = r.m.arm, put = spec.clip === 'putt';
-    const reach = put ? 0.9 : 0.975, { tilt } = SETUP[id], ahead = SETUP[id].ahead + Math.max(0, r.off.leftUpperArm.clone().add(r.off.leftShoulder).x / arm - 0.285) * 2.8 + this.girth * 0.07; // 肩幅の広い体型・太い体型は少し離れて構える
+    const reach = put ? 0.9 : 0.975, { tilt } = SETUP[spec.base || id], ahead = SETUP[spec.base || id].ahead + Math.max(0, r.off.leftUpperArm.clone().add(r.off.leftShoulder).x / arm - 0.285) * 2.8 + this.girth * 0.07; // 肩幅の広い体型・太い体型は少し離れて構える
     // クラブフィッティング: 理想の前傾で両手首がちょうど届く手元の高さを探し、そこからクラブの長さを決める
     const fr = Swinger.frame(0, lie), up0 = fr.D.clone().negate(), cq = basis(fr.F, up0, fr.F.clone().cross(up0));
     const wr = (g, S, H) => H.clone().addScaledVector(fr.D, g.at - gl.at).sub(g.c.clone().applyQuaternion(cq.clone().multiply(g.q.clone().invert()))).distanceTo(r.p[S + 'UpperArm']);

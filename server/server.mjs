@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import { randomBytes } from 'node:crypto';
 const ROOT = fileURLToPath(new URL('..', import.meta.url)), DIST = join(ROOT, 'dist'), DATA = process.env.DATA || join(ROOT, 'save-data'), PORT = +(process.env.PORT || 8790), FILE = join(DATA, 'save.json'), BLOB = join(DATA, 'models');
-const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const MAX_JSON = 24e6, MAX_BLOB = 120e6, MAX_BLOBS = 60, KEY = /^[\w./-]{1,120}$/, ID = /^[\w-]{1,40}$/;
 await mkdir(BLOB, { recursive: true });
 let db = { srv: randomBytes(6).toString('hex'), rev: 0, d: {} };

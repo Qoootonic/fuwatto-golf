@@ -1,6 +1,7 @@
 import { SLOTS, items, canNone, SKINS, FRINGE, COLOR_LABEL, PATTERNED } from '../core/catalog.js';
 import { PATTERNS, TWO } from '../core/materials.js';
 import { CLUBS } from '../core/clubspec.js';
+import { SPECIALS } from '../core/specials.js';
 import { SHAPE, DEFAULT_SHAPE } from '../core/shape.js';
 import { save } from '../core/save.js';
 import { FACES, PARTS, MARKS, LIPS, SHADOWS, faceParams } from '../core/looks.js';
@@ -88,7 +89,7 @@ export function makeUI(app) {
   }
   const clubRow = () => el('div', { className: 'row' }, ...Object.entries(CLUBS).map(([k, s]) => chip(s.label, app.club === k, () => { app.setClub(k); draw(); })));
   function club() {
-    const cc = app.clubColors[app.club] || (app.clubColors[app.club] = {}), D = { driver: { head: ['ヘッド', '#1c3fd6'], trim: ['ライン', '#ffd23c'], shaft: ['シャフト', '#c3cad6'], grip: ['グリップ', '#20242f'] }, iron: { head: ['ヘッド', '#c6cad2'], trim: ['バッジ', '#ff4f5e'], shaft: ['シャフト', '#c3cad6'], grip: ['グリップ', '#20242f'] }, putter: { head: ['ヘッド', '#d2ccc0'], trim: ['目印', '#17b8a6'], shaft: ['シャフト', '#c3cad6'], grip: ['グリップ', '#17b8a6'] }, fuwa: { fur: ['ふわふわ下', '#ffd6ec'], fur2: ['ふわふわ上', '#ffffff'], ribbon: ['リボン', '#ff6fa8'], grip: ['グリップ', '#ff8fbd'] } }[app.club];
+    const cc = app.clubColors[app.club] || (app.clubColors[app.club] = {}), D = { driver: { head: ['ヘッド', '#1c3fd6'], trim: ['ライン', '#ffd23c'], shaft: ['シャフト', '#c3cad6'], grip: ['グリップ', '#20242f'] }, iron: { head: ['ヘッド', '#c6cad2'], trim: ['バッジ', '#ff4f5e'], shaft: ['シャフト', '#c3cad6'], grip: ['グリップ', '#20242f'] }, putter: { head: ['ヘッド', '#d2ccc0'], trim: ['目印', '#17b8a6'], shaft: ['シャフト', '#c3cad6'], grip: ['グリップ', '#17b8a6'] }, fuwa: { fur: ['ふわふわ下', '#ffd6ec'], fur2: ['ふわふわ上', '#ffffff'], ribbon: ['リボン', '#ff6fa8'], grip: ['グリップ', '#ff8fbd'] } }[app.club] || SPECIALS[app.club].colors;
     return [el('h2', {}, 'クラブ'), clubRow(), el('div', { className: 'row', style: 'margin-top:8px' }, chip('ヘッドを見る', false, () => app.camTo('head'), 'main'), chip('全体を見る', false, () => app.camTo('front'))), el('h2', {}, '色'), el('div', { className: 'cols' }, ...Object.entries(D).map(([k, [l, d]]) => el('div', { className: 'col' }, el('label', {}, el('input', { type: 'color', id: 'club' + k, value: cc[k] || d, onchange: (e) => { cc[k] = e.target.value; app.setClub(app.club); } }), l))))];
   }
   function swing() {
