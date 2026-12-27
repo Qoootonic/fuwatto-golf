@@ -72,6 +72,8 @@ export class Sim {
 // クラブごとに「何 % で何 m/s か」の表を作る。平らなフェアウェイで止まるまでの距離が、power に比例するように合わせる
 const FLAT = { hole: { water: [] }, height: () => 0, grad: () => [0, 0], surface: () => S.FAIR, cells: new Map() }, tables = new Map();
 export function speedFor(club, power) {
-  let t = tables.get(club.id); if (!t) { t = [0]; const sim = new Sim(FLAT), one = (v) => { const b = launch({ x: 0, y: R, z: 0 }, { speed: v, up: (club.launch * Math.PI) / 180, dir: 0, back: club.spin, drag: club.drag ?? 1 }); while (!b.stop && b.t < 60) sim.step(b); return b.x; }; for (let i = 1; i <= 24; i++) { const goal = club.yd * YD * (i / 20); let a = t[i - 1], z = Math.max(20, t[i - 1] * 1.6); while (one(z) < goal && z < 2000) z *= 1.4; for (let k = 0; k < 22; k++) { const m = (a + z) / 2; one(m) < goal ? (a = m) : (z = m); } t.push((a + z) / 2); } tables.set(club.id, t); }
+  let t = tables.get(club.id); if (!t) { t = [0]; const sim = new Sim(FLAT), one = (v) => { const b = launch({ x: 0, y: R, z: 0 }, { speed: v, up: (club.launch * Math.PI) / 180, dir: 0, back: club.spin, drag: club.drag ?? 1 }); while (!b.stop && b.t < 60) sim.step(b); return b.x; }; for (let i = 1; i <= 24; i++) { // 前の 2 つから見当をつけ、はさみうちで合わせる
+      const goal = club.yd * YD * (i / 20); let g = i > 2 ? 2 * t[i - 1] - t[i - 2] : t[i - 1] + 6, a = t[i - 1], fa = (i > 1 ? club.yd * YD * ((i - 1) / 20) : 0) - goal, z = g * 1.04, fz = one(z) - goal; while (fz < 0 && z < 2000) { a = z; fa = fz; z *= 1.12; fz = one(z) - goal; } let m = z;
+      for (let k = 0; k < 14; k++) { m = k % 4 === 3 ? (a + z) / 2 : a + ((z - a) * -fa) / (fz - fa); const f = one(m) - goal; if (Math.abs(f) < 0.03) break; if (f < 0) { a = m; fa = f; } else { z = m; fz = f; } } t.push(m); } tables.set(club.id, t); }
   const x = clamp(power, 0, 1.2) * 20, i = Math.min(23, Math.floor(x)); return t[i] + (t[i + 1] - t[i]) * (x - i);
 }

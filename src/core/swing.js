@@ -133,7 +133,7 @@ export class Swinger {
   setup(id, spec) {
     const key = id; if (this.cache[key]) return this.cache[key];
     const r = this.rig, gl = this.grip('left', spec), gr = this.grip('right', spec), lie = spec.lie * D2R, arm = r.m.arm, put = spec.clip === 'putt';
-    const reach = put ? 0.9 : 0.975, { tilt } = SETUP[spec.base || id], ahead = SETUP[spec.base || id].ahead + Math.max(0, r.off.leftUpperArm.clone().add(r.off.leftShoulder).x / arm - 0.285) * 2.8 + this.girth * 0.07; // 肩幅の広い体型・太い体型は少し離れて構える
+    const reach = put ? 0.9 : 0.975, tilt = SETUP[spec.base || id].tilt * (this.lean || 1), ahead = SETUP[spec.base || id].ahead + Math.max(0, r.off.leftUpperArm.clone().add(r.off.leftShoulder).x / arm - 0.285) * 2.8 + this.girth * 0.07; // 肩幅の広い体型・太い体型は少し離れて構える
     // クラブフィッティング: 理想の前傾で両手首がちょうど届く手元の高さを探し、そこからクラブの長さを決める
     const fr = Swinger.frame(0, lie), up0 = fr.D.clone().negate(), cq = basis(fr.F, up0, fr.F.clone().cross(up0));
     const wr = (g, S, H) => H.clone().addScaledVector(fr.D, g.at - gl.at).sub(g.c.clone().applyQuaternion(cq.clone().multiply(g.q.clone().invert()))).distanceTo(r.p[S + 'UpperArm']);
@@ -142,7 +142,7 @@ export class Swinger {
     const Lg = H0.y / Math.sin(lie); spec = { ...spec, L: Lg + gl.at };
     const ground = V(H0.x, 0, H0.z + Lg * Math.cos(lie));
     const ball = V(spec.ballX, spec.tee, ground.z + spec.headZ);
-    const st = spec.stance * (r.m.leg / 0.79);
+    const st = Math.max(spec.stance * (r.m.leg / 0.79), this.lean ? 2.1 * r.off.leftUpperLeg.x : 0); // 脚の付け根が広い動物は、足もその幅に開く
     return (this.cache[key] = { id, spec, tilt, S0, H0, ball, ground, gl, gr, Lg, st, arm, curl: { left: this.curl('left', gl), right: this.curl('right', gr) }, tracks: this.tracks(CLIPS[spec.clip], put) });
   }
   tracks(keys, put) {
@@ -261,7 +261,7 @@ export class Swinger {
     const q = cq.clone().multiply(s.gl.q.clone().invert());
     r.arm('left', H.clone().sub(s.gl.c.clone().applyQuaternion(q)), V(0.6, -0.1, -0.8), q);
     // 右手を腰へ
-    const hip = r.p.hips.clone().lerp(r.p.spine, 0.75), wq = V(-(v ? 0.215 : 0.178) , 0.035, 0.0).multiplyScalar(r.m.height / (v ? 1.54 : 1.41)).applyQuaternion(r.q.hips).add(hip);
+    const hip = r.p.hips.clone().lerp(r.p.spine, 0.75), wq = V(-Math.max(((v ? 0.215 : 0.178) * r.m.height) / (v ? 1.54 : 1.41), (this.wide || 0) + 0.015), (0.035 * r.m.height) / (v ? 1.54 : 1.41), 0.0).applyQuaternion(r.q.hips).add(hip);
     const rq = basis(V(-0.42, 0.62, -0.66).normalize(), V(0, 0, 0), V(0, 0, 0));
     const fx = V(0.38, -0.62, 0.69).normalize(), pal = V(1, 0.25, -0.3); pal.addScaledVector(fx, -pal.dot(fx)).normalize(); const X = fx.clone().negate(), Y = pal.clone().negate(), Zz = X.clone().cross(Y);
     const rq0 = basis(X, Y, Zz); if (!A && !dip) r.arm('right', wq, V(-1, 0.0, -0.45), rq0);
@@ -317,9 +317,9 @@ export class Swinger {
   }
   stand(v, J) {
     const r = this.rig; const k = r.m.leg / 0.79, mk = (S, x, z, yaw) => { const R = S === 'right', q0 = rot(AX.y, yaw * D2R), tk = J ? J.tuck : 0, q = J ? q0.clone().multiply(rot(AX.x, (J.heel * 44 + tk * (R ? 26 : 4)) * D2R)) : q0, toe = V(x, (r.restPos[S + 'Toes']?.y ?? 0.02) + (J ? (J.f + tk * (R ? 0.13 : 0.035)) * k : 0), z - tk * (R ? 0.17 : 0.02) * k), off = r.map[S + 'Toes'] ? r.off[S + 'Toes'] : V(0, 0, 0.1); return { p: toe.sub(off.clone().applyQuaternion(q)), q, q0, tq: J ? q0.clone().slerp(q, clamp(J.f * 12, 0, 1)) : q }; };
-    const z = this.rest.z + (r.map.leftToes ? r.off.leftToes.z : 0.1) - 0.02;
+    const z = this.rest.z + (r.map.leftToes ? r.off.leftToes.z : 0.1) - 0.02, hw = this.lean ? r.off.leftUpperLeg.x * 1.05 : 0; const wd = (f, s) => { const d = hw - s * f.p.x; if (d > 0) f.p.x += s * d; };
     const l = v ? mk('left', 0.15 * k, z + 0.03, 20) : mk('left', 0.105 * k, z + 0.055, 16), rr = v ? mk('right', -0.135 * k, z - 0.01, -16) : mk('right', -0.09 * k, z - 0.015, -10);
-    const reach = r.m.leg * 0.998; for (const [S, f] of [['left', l], ['right', rr]]) { const d = r.p[S + 'UpperLeg'].distanceTo(f.p) - reach; if (d > 0) { r.off.hips.y -= d * 1.05; r.fk(); } }
+    wd(l, 1); wd(rr, -1); const reach = r.m.leg * 0.998; for (const [S, f] of [['left', l], ['right', rr]]) { const d = r.p[S + 'UpperLeg'].distanceTo(f.p) - reach; if (d > 0) { r.off.hips.y -= d * 1.05; r.fk(); } }
     const q = (f) => V(0, 0, 1).applyQuaternion(f.q0); r.leg('left', l.p, q(l), l.q, l.tq); r.leg('right', rr.p, q(rr), rr.q, rr.tq);
   }
   // 左手の金具に対するクラブの取り付け位置（グリップ端が原点のクラブ用）

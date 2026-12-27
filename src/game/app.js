@@ -12,7 +12,7 @@ import { COURSES, RANGE, PLANS } from './data/courses.js';
 import { CLUB, CLUB_LIST } from './data/clubs.js';
 import { effect, levelOf, GEAR } from './data/gear.js';
 import { Terrain, S, LABEL } from './terrain.js';
-import { Sim, YD, DT, R } from './physics.js';
+import { Sim, YD, DT, R, speedFor } from './physics.js';
 import { shoot, dist, puttRange, windFix, powerFor, clubBySim, clubByDistance, aimPoint, cpuShot, lieOf } from './shot.js';
 import { World } from './world.js';
 import { Fx, Ribbon, AimLine, SlopeDots } from './fx.js';
@@ -31,7 +31,7 @@ class Game {
   async start({ loading, studio }) {
     const G = getGfx(); this.r = G.r; this.canvas = G.canvas; this.studio = studio; this.off = new AbortController(); this.cam = new THREE.PerspectiveCamera(45, 1, 0.12, 1800); this.look = V(0, 0, 0); this.shake = 0; this.pr = Math.min(devicePixelRatio, 2);
     this.set = { mode: null, style: 'click', char: 'mina', se: true, bgm: true, env: true, voice: true, caddie: true, ...save.get('set/game', {}) }; if (!STYLES[this.set.style]) this.set.style = 'click'; setAudio(this.set); this.roster = new Roster();
-    loading('コースを作っています…', 0.05); await new Promise((r) => setTimeout(r, 30)); this.course = COURSES[0]; this.build(this.course.holes[0]);
+    loading('コースを作っています…', 0.05); await new Promise((r) => setTimeout(r, 30)); this.course = COURSES[0]; for (const id in CLUB) if (!CLUB[id].putter) speedFor(CLUB[id], 1); this.build(this.course.holes[0]);
     this.ctl = new Control({ fire: (p, e, n) => this.fire(p, e, n), tick: (k) => play(k ? 'set' : 'tap') }); this.hud = makeHud(this); this.cad = new Caddie(this); this.phase = 'load'; const e = this.roster.find(this.set.char); await this.setChar(e, (k) => loading('キャラを読み込んでいます…', 0.2 + 0.75 * k));
     this.title(); this.input(); this.layout(); this.clock = performance.now(); try { await this.r.compileAsync(this.scene, this.cam); } catch { /* 先に準備できなくても描画時に作られる */ } this.unsave = save.on((k) => { if (k.some((q) => q.startsWith('char/')) && this.hud.sheet === 'chars') this.hud.chars(); this.hud.sync(); }); this.r.setAnimationLoop(() => this.frame());
   }

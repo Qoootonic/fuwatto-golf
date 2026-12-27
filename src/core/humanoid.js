@@ -38,7 +38,7 @@ export function mapBones(root, custom = {}) {
 }
 
 export class Humanoid {
-  constructor(model, { height = null, yaw = 0, bones = {} } = {}) {
+  constructor(model, { height = null, yaw = 0, bones = {}, four = false } = {}) {
     this.root = new Group(); this.model = model; this.holder = new Group(); this.holder.add(model); this.root.add(this.holder);
     this.holder.rotation.y = yaw;
     this.map = mapBones(model, bones);
@@ -64,6 +64,10 @@ export class Humanoid {
       if (has(m)) { kh = arc(dir(c.H, m), X); if (has(ix) && has(lt)) { const v = dir(lt, ix).applyQuaternion(kh); const a = Math.atan2(v.y, v.z); kh.premultiply(rot(AX.x, a)); } }
       K[c.H] = kh; for (const b of BONES) if (b.startsWith(S) && /Thumb|Index|Middle|Ring|Little/.test(b)) K[b] = kh;
       K[S + 'UpperLeg'] = arc(dir(S + 'UpperLeg', S + 'LowerLeg'), dn); K[S + 'LowerLeg'] = arc(dir(S + 'LowerLeg', S + 'Foot'), dn);
+    }
+    if (four) { // 四本足: 寝ている胴を起こし、前足を腕として使う
+      const R = arc(dir('hips', 'neck'), V(0, 1, 0)); for (const b of ['hips', 'spine', 'chest', 'upperChest', 'leftShoulder', 'rightShoulder']) K[b] = R; K.neck = new Quaternion().slerp(R, 0.45);
+      for (const [S, sg] of [['left', 1], ['right', -1]]) { const d = dir(S + 'UpperArm', S + 'LowerArm').applyQuaternion(R); K[S + 'UpperArm'].slerp(arc(d, V(sg, 0, 0)).multiply(R), 0.5); K[S + 'UpperArm'].premultiply(arc(dir(S + 'UpperArm', S + 'LowerArm').applyQuaternion(K[S + 'UpperArm']), V(sg, 0, 0))); }
     }
     // T ポーズでの骨の相対位置
     this.near = {};

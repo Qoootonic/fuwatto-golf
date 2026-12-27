@@ -26,7 +26,8 @@ export function clubByDistance(terrain, from, pin) { const s = terrain.surface(f
 // 実際に飛ばしてみて選ぶ（初心者モード）。池・OB・バンカーを避け、ピンにいちばん近づくものを選ぶ
 export function clubBySim(terrain, wind, from, pin, dir, eff) {
   const s = terrain.surface(from.x, from.z); if (s === S.GREEN) return { club: 'pt', power: null }; let best = null; const sim = new Sim(terrain, { wind });
-  for (const c of CLUB_LIST) { if (c.putter || c.special || (c.model === 'driver' && s === S.SAND)) continue; const q = { club: c.id, dir, power: 1 }; q.power = powerFor(terrain, wind, from, q, pin, eff); if (q.power < 0.6 && c.id !== 'sw') continue; q.dir += windFix(terrain, wind, null, from, q, eff);
+  for (const c of CLUB_LIST) { if (c.putter || c.special || (c.model === 'driver' && s === S.SAND)) continue; const q = { club: c.id, dir, power: 1 }; if (c.id !== 'sw') { const b = sim.run(shoot(terrain, from, { ...q, power: 0.6 }, eff), null, 6); if ((b.x - from.x) * Math.cos(dir) + (b.z - from.z) * Math.sin(dir) >= dist(from, pin)) continue; } // 6 割でも越えるクラブは調べない
+    q.power = powerFor(terrain, wind, from, q, pin, eff); if (q.power < 0.6 && c.id !== 'sw') continue; q.dir += windFix(terrain, wind, null, from, q, eff);
     for (const p of q.power < 1 ? [q.power] : [1, 0.9]) { const b = sim.run(shoot(terrain, from, { ...q, power: p }, eff)), bad = b.end === S.WATER || b.end === S.OB ? 200 : b.end === S.SAND ? 25 : b.end === S.ROUGH ? 6 : 0, v = dist(b, pin) + bad - p * 6; if (!best || v < best.v) best = { club: c.id, power: p, v }; } }
   return best || { club: 'sw', power: 0.3 };
 }

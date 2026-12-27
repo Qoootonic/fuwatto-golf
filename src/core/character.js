@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Humanoid } from './humanoid.js';
+import { Humanoid, mapBones } from './humanoid.js';
+import { REQUIRED } from './skeleton.js';
 import { Swinger } from './swing.js';
 import { smooth } from './math.js';
 import { ACTS, actsOf, cleanActs, relax } from './emotes.js';
@@ -134,11 +135,15 @@ export class Character extends Base {
 
 // 外部 GLB（AI で作ったモデルなど）。骨さえ入っていれば同じ動き・同じクラブが使える
 export class ExternalCharacter extends Base {
-  static async load(url, heads, opt = {}) {
-    const c = new ExternalCharacter(opt.id || 'external', heads), g = await gltf.loadAsync(url); c.name = opt.name || '外部モデル'; c.gender = opt.gender || 'female'; c.acts = cleanActs(opt.acts, c.gender); c.opt = opt;
-    let model = g.scene; if (opt.joints) model = autoRig(g.scene, opt); // 骨の無いモデルは、置いた目印から骨を入れる
+  static async load(url, heads, opt = {}) { const g = await gltf.loadAsync(url); return ExternalCharacter.from(g.scene, heads, opt); }
+  static from(scene, heads, opt = {}) { // opt.joints があれば、もとの骨は使わず、置いた目印から骨を入れる
+    const c = new ExternalCharacter(opt.id || 'external', heads); c.name = opt.name || '外部モデル'; c.gender = opt.gender || 'female'; c.acts = cleanActs(opt.acts, c.gender); c.opt = opt; const own = mapBones(scene, opt.bones); c.ownBones = REQUIRED.every((b) => own[b]);
+    const model = opt.joints ? autoRig(scene, opt) : scene, rig = model.userData.rig, body = (opt.joints && opt.body) || 'human';
     model.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
-    c.bind(new Humanoid(model, opt.joints ? {} : { height: opt.height ?? 1.65, yaw: ((opt.yaw || 0) * Math.PI) / 180, bones: opt.bones })); c.rigged = !!opt.joints; c.sw.headR = 0.098 * (opt.height ?? 1.65); return c;
+    c.bind(new Humanoid(model, opt.joints ? { four: body === 'four' } : { height: opt.height ?? 1.65, yaw: ((opt.yaw || 0) * Math.PI) / 180, bones: opt.bones })); c.rigged = !!opt.joints; c.sw.headR = Math.max(rig?.headR || 0, 0.098 * (opt.height ?? 1.65) * (body === 'human' ? 1 : 0.7)); c.sw.wide = rig?.wide || 0; if (body !== 'human') c.sw.lean = Math.min(1, 0.45 + 0.75 * (c.h.m.leg / c.h.m.height)); // 脚が短いほど、前に倒さない
+    if (rig?.tail) { const B = {}; model.traverse((o) => { if (o.isBone) B[o.name] = o; }); c.tail = new Springs(rig.tail, (n) => B[n]); for (const s of c.tail.b) s.stiff = 0.11; }
+    return c;
   }
+  after(dt) { if (!this.tail) return; if (this.warp) { this.tail.reset(); this.warp = false; } this.tail.step(dt, 'tail', this.time); } // しっぽが揺れる
   dispose() { this.fx?.dispose(); this.root.removeFromParent(); this.club?.userData.dispose(); this.root.traverse((o) => { if (o.isMesh && !this.isClub(o)) { o.geometry.dispose(); for (const m of [].concat(o.material)) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose(); } } }); }
 }
