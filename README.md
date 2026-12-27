@@ -290,6 +290,7 @@ tools/check/       自動の点検
 ```
 
 - **クラブを増やす** … `src/game/data/clubs.js`（特別なクラブは `clubs2.js`）に 1 行足します。止まるまでの距離（`yd`、ヤード）を書けば初速は自動で決まります。1500 ヤードのようなクラブは `drag` を小さくします。名前つきの特別なクラブは `special: true` と `price`・専用の `model` を付けます。形は `tools/bake/specials.mjs`、色と部品は `src/core/specials.js` に作り、`npm run bake` のあと `npm run bake:thumbs`（お店の絵）を実行します。
+- **画面の細かさ** … `src/game/app.js` の `this.pr` です。端末の表示（最大 2 倍）から始め、なめらかに動いていれば 2.5 倍まで少しずつ上げ、重くなったらすぐ戻します。
 - **芝や木の見た目** … 芝の色は `src/game/flora.js` の `TURF`、砂・岩・水は `src/game/world.js` です。芝の模様と葉の絵は起動時に描くので、画像ファイルはありません。葉を 1 枚ずつ立てるのはボールのまわりだけで、動きが重い端末では自動で減らします。
 - **コースや大会を足す** … `courses.js` の `COURSES`、`tours.js` の `TOURS` に足します。書き方は各ファイルの上にあります。写真は `npm run bake:courses`、点検は `npm run check:game`。
 - **キャディのせりふを変える** … `src/game/data/caddie.js` の文を直し、`npm run bake:voice` で録音し直します（準備は `tools/bake/voice.py` の先頭。CPU だけだと 1 文 20〜30 秒）。顔は `npm run bake:caddie`、動物の形は `tools/bake/mascots.mjs`（`npm run bake:mascots`）です。
