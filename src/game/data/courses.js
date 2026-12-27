@@ -6,6 +6,7 @@
 //  mk(番号, 名前, パー, 種, ティーの高さ, [[x, z, 高さ, 幅]…途中の点], [グリーンx, z, 高さ, 半径x, 半径z, 前後の傾き, 左右の傾き], { water, bunkers, wind, trees })
 import { PUTTS } from './putts.js';
 import { MORE } from './courses2.js';
+import { dressGreens } from './greens.js';
 function mk(no, name, par, seed, h, mid, [x, z, gh, rx, rz, sx, sz], o = {}) {
   const e = seed % 3;
   return { no, name, par, seed, ob: 74, wind: [0, o.wind ?? 6], line: [[-40, 0, h + 1, 0], [0, 0, h, 0], ...mid, [x - rx - 6, z, gh - 0.6, 7], [x, z, gh, 0], [x + 37, z, gh + 6, 0], [x + 92, z, gh + 20, 0]],
@@ -14,6 +15,7 @@ function mk(no, name, par, seed, h, mid, [x, z, gh, rx, rz, sx, sz], o = {}) {
 }
 // 新しいコースのホールは hole() に、長さと曲がり方、置く物だけを書く。途中の点は自動で決まる
 //  hole(番号, 名前, パー, 長さm, ティーの高さ, グリーンの高さ, 曲がり（グリーンの左右のずれm）, '置く物', { s: S 字のふくらみ, dip: 途中のへこみ, w: フェアウェイの半分の幅, wind, sea: 海の側 1 右 / -1 左, edge: 中心から海までの m })
+//   思いきった作り: cv:x 深い谷（底は川） / cl cr グリーンの左・右が断崖 / cp:x 曲がりの内側の大きな池（ショートカットをねらえる） / bc:x まん中のバンカー / bz:x 小さなバンカーの群れ / wl:x wr:x 左右の長い砂地
 //   置く物: bl:x br:x 左右のバンカー（ティーからの m） / gl gr gf gb グリーンの左・右・手前・奥のバンカー / cx:x 横切る川 / pl:x pr:x 左右の池 / pf グリーン手前の池 / is 島のグリーン
 function builder(course) {
   return (no, name, par, len, h, gh, bend, items = '', o = {}) => {
@@ -25,11 +27,12 @@ function builder(course) {
       if (k === 'bl') bunkers.push([x, r1(cz - hw), 8, 4.5, turn]); else if (k === 'br') bunkers.push([x, r1(cz + hw), 8, 4.5, -turn]);
       else if (k === 'gl') bunkers.push([len - 4, r1(gz - rz - 7), 6.5, 3.8, 0.1]); else if (k === 'gr') bunkers.push([len + 1, r1(gz + rz + 7), 6.5, 3.8, -0.1]); else if (k === 'gf') bunkers.push([len - rx - 7, r1(gz + dir * 9), 4.5, 5.5, 0.2]); else if (k === 'gb') bunkers.push([len + rx + 8, r1(gz - dir * 4), 4, 6, 0]);
       else if (k === 'cx') water.push([x, r1(cz), 8, 60, 0.12 * dir, lv]); else if (k === 'pl') water.push([x, r1(cz - W - 17), 24, 12, 0.1, lv]); else if (k === 'pr') water.push([x, r1(cz + W + 17), 24, 12, -0.1, lv]);
+      else if (k === 'cv') { water.push([x, r1(cz), 13, 64, 0.14 * dir, r1(Math.min(Y(x - 20), Y(x + 20)) - 13)]); o.deep = true; } else if (k === 'cl' || k === 'cr') { const s = k === 'cl' ? -1 : 1; water.push([len - 6, r1(gz + s * (rz * 1.5 + 25)), 46, 17, 0, r1(gh - 13)]); o.deep = true; } else if (k === 'cp') { const s = Math.sign(bend) || 1; water.push([x, r1(cz + s * (W + 31)), 58, 26, 0.12 * s, lv]); } else if (k === 'bc') bunkers.push([x, r1(cz), 9, 4, 0.1]); else if (k === 'bz') for (let i = 0; i < 6; i++) bunkers.push([x + (i - 2.5) * 11, r1(cz + (i % 2 ? 1 : -1) * (6 + ((i * 5) % 4))), 3.4, 3, 0]); else if (k === 'wl' || k === 'wr') bunkers.push([x, r1(cz + (k === 'wl' ? -1 : 1) * (W + 8)), 38, 6.5, 0]);
       else if (k === 'pf') water.push([len - rx - 19, r1(gz), 10, 22, 0.1 * dir, r1(gh - 2.2)]); else if (k === 'is') water.push([len, r1(gz), rx + 21, rz + 21, 0, r1(gh - 1.7)]);
     }
     if (items.includes('is')) for (const b of bunkers) { const back = b[0] > len + rx; if (back) { b[0] = len + rx + 4.8; b[2] = 2.7; b[3] = 5; } else if (b[0] > len - 6) { b[1] = r1(gz + Math.sign(b[1] - gz) * (rz + 3.6)); b[2] = 5; b[3] = 2.2; } } // 島のバンカーは、小さくして島の中に
     const q = mk(no, name, par, seed, h, mid, [len, r1(gz), gh, rx, rz, 0.017 + (seed % 4) * 0.003, dir * (0.011 + (seed % 3) * 0.003)], { water, bunkers, wind: o.wind ?? course.wind, trees: o.trees });
-    if (o.sea) q.sea = { side: o.sea, edge: o.edge ?? 36, lv: r1(Math.min(h, gh, ...mid.map((m) => m[2])) - 5) }; if (items.includes('is')) q.island = true; return q;
+    if (o.sea) q.sea = { side: o.sea, edge: o.edge ?? 36, lv: r1(Math.min(h, gh, ...mid.map((m) => m[2])) - 5) }; if (items.includes('is')) q.island = true; if (o.deep) q.deep = true; return q;
   };
 }
 const make = (c, f) => { const holes = f(builder(c)); for (const h of holes) h.theme = c.theme; return { ...c, holes }; }; // 鳴る曲は、music:（なければコースの id）。public/audio/<名前>.mp3
@@ -69,18 +72,18 @@ make({ id: 'umi', name: 'しおかぜコース', theme: 'sea', level: 2, seed: 2
   hole(3, 'かもめの岬', 3, 138, 19, 11, 0, 'gl gb', { sea: 1, edge: 30 }),
   hole(4, '白砂の大通り', 5, 455, 9, 11, 10, 'bl:150 br:215 bl:300 gf', { s: 10 }),
   hole(5, '潮だまり', 4, 290, 12, 9, 18, 'pr:235 gl', {}),
-  hole(6, '灯台へ', 4, 352, 9, 18, -12, 'br:200 gl gr', { sea: -1, edge: 38 }),
+  hole(6, '灯台へ', 4, 352, 9, 18, -12, 'br:200 gl cr', { sea: -1, edge: 38 }),
   hole(7, 'サンゴの庭', 3, 122, 14, 10, 0, 'is gb'),
-  hole(8, '入り江ごえ', 4, 325, 16, 12, 26, 'cx:86 bl:210 gr', { sea: 1, edge: 42 }),
+  hole(8, '入り江ごえ', 4, 325, 24, 14, 26, 'cv:100 bl:210 gr', { sea: 1, edge: 42 }),
   hole(9, '貝がら街道', 5, 470, 12, 12, -24, 'br:190 bl:330 gl gr', { sea: -1, edge: 40 }),
-  hole(10, 'ハイビスカス', 4, 305, 11, 13, -16, 'bl:205 gr'),
+  hole(10, 'ハイビスカス', 4, 318, 11, 13, -52, 'cp:190 gr'),
   hole(11, '風のとおり道', 4, 366, 14, 12, 8, 'br:180 bl:240 gf', { wind: 10, sea: 1, edge: 44 }),
   hole(12, '小さな灯り', 3, 156, 12, 14, 0, 'gl gr', { sea: -1, edge: 32 }),
   hole(13, 'つり橋の下', 4, 318, 18, 11, -20, 'cx:262 br:190 gl'),
   hole(14, '南十字', 5, 482, 10, 15, 18, 'bl:180 br:260 pl:365 gr', { s: -9 }),
   hole(15, '夏の坂道', 4, 278, 8, 17, 10, 'bl:165 gl gb'),
   hole(16, '海の見えるベンチ', 4, 342, 20, 12, 24, 'bl:215 gr', { sea: 1, edge: 38 }),
-  hole(17, 'いるかのジャンプ', 3, 146, 24, 11, 0, 'pf gr', { sea: -1, edge: 30, wind: 10 }),
+  hole(17, 'いるかのジャンプ', 3, 150, 40, 11, 0, 'pf gr', { sea: -1, edge: 30, wind: 10 }),
   hole(18, '夕なぎの桟橋', 5, 468, 13, 11, -14, 'br:200 bl:320 pf gl', { sea: 1, edge: 40 }),
 ]),
 make({ id: 'momiji', name: 'もみじ谷コース', theme: 'autumn', level: 2, seed: 503, wind: 5, w: 16, place: '秋の山里', note: '赤と金色にそまる谷。小川が、あちこちで横切る' }, (hole) => [
@@ -88,17 +91,17 @@ make({ id: 'momiji', name: 'もみじ谷コース', theme: 'autumn', level: 2, s
   hole(2, 'どんぐり坂', 4, 286, 9, 16, 14, 'bl:195 gr'),
   hole(3, '落ち葉のじゅうたん', 5, 446, 14, 13, 22, 'bl:170 br:300 gl', { s: 8 }),
   hole(4, '紅い小川', 3, 132, 16, 13, 0, 'cx:78 gr'),
-  hole(5, 'きつねの抜け道', 4, 330, 13, 14, -34, 'bl:235 gl gr'),
+  hole(5, 'きつねの抜け道', 4, 330, 13, 14, -50, 'cp:200 gl gr'),
   hole(6, '里のみずうみ', 4, 348, 15, 11, 16, 'pr:215 bl:180 gl'),
   hole(7, '栗ひろい', 3, 116, 12, 17, 0, 'gl gf'),
-  hole(8, '夕日の棚田', 5, 474, 32, 13, -18, 'br:205 bl:310 gr', { w: 18 }),
+  hole(8, '夕日の棚田', 5, 474, 44, 13, -18, 'bc:205 bl:310 gr', { w: 18 }),
   hole(9, '千本もみじ', 4, 322, 11, 14, 20, 'cx:254 bl:176 gr'),
   hole(10, '水車小屋', 4, 296, 16, 12, 12, 'pl:222 gr'),
   hole(11, 'すすきの原', 4, 372, 12, 14, -14, 'br:190 bl:250 gl', { wind: 8, w: 19 }),
-  hole(12, '月見の池', 3, 148, 18, 12, 0, 'pf gl gb'),
+  hole(12, '月見の池', 3, 148, 22, 14, 0, 'cl cr gb'),
   hole(13, 'まわり道', 5, 462, 13, 15, 32, 'bl:200 br:345 cx:390 gr'),
   hole(14, 'もずの高台', 4, 282, 8, 20, -8, 'br:172 gl gr'),
-  hole(15, '谷わたり', 4, 336, 26, 15, 18, 'cx:120 bl:225 gf', { dip: 3 }),
+  hole(15, '谷わたり', 4, 336, 28, 17, 18, 'cv:112 bl:225 gf'),
   hole(16, 'まつぼっくり', 3, 124, 13, 14, 0, 'gl gr gb'),
   hole(17, '長い影', 4, 358, 14, 13, -26, 'bl:210 cx:300 gr'),
   hole(18, 'ふるさとの灯', 5, 452, 22, 14, 14, 'br:186 pl:300 gl gr'),
@@ -107,31 +110,31 @@ make({ id: 'akane', name: 'あかね砂漠コース', theme: 'desert', level: 3,
   hole(1, '赤い夜明け', 4, 316, 20, 13, 12, 'bl:190 gr'),
   hole(2, 'サボテンの見はり番', 4, 300, 12, 14, -20, 'br:180 bl:240 gl'),
   hole(3, 'オアシス', 3, 128, 16, 11, 0, 'is gb'),
-  hole(4, '砂丘の背中', 5, 458, 13, 16, 20, 'bl:175 br:250 bl:340 gr', { s: 12 }),
+  hole(4, '砂丘の背中', 5, 458, 13, 16, 20, 'wl:190 br:250 wr:340 gr', { s: 12 }),
   hole(5, 'とかげの昼寝', 4, 334, 15, 14, 28, 'bl:225 gl gr'),
   hole(6, 'らくだのこぶ', 4, 288, 11, 15, -10, 'br:200 gf gb', { dip: -5 }),
-  hole(7, '岩の窓', 3, 152, 30, 14, 0, 'gl gr'),
+  hole(7, '岩の窓', 3, 152, 34, 18, 0, 'cv:84 gl gr'),
   hole(8, '蜃気楼', 5, 478, 14, 14, -16, 'br:195 pl:330 gl', { wind: 9 }),
-  hole(9, '赤岩の段々', 4, 324, 10, 22, 14, 'bl:185 gr gl'),
+  hole(9, '赤岩の段々', 4, 324, 10, 22, 14, 'bz:200 gr gl'),
   hole(10, '乾いた川', 4, 344, 18, 12, -28, 'bl:230 br:176 gr'),
   hole(11, '星あつめ', 3, 118, 13, 15, 0, 'gl gr gf'),
-  hole(12, '大地のさけめ', 4, 328, 24, 17, 16, 'cx:112 br:215 gl', { dip: 4 }),
+  hole(12, '大地のさけめ', 4, 336, 28, 19, 16, 'cv:108 cv:262 gl'),
   hole(13, '夜ふけの隊商', 5, 490, 16, 14, 24, 'bl:200 br:290 bl:370 gf', { s: -10 }),
   hole(14, 'つむじ風', 4, 306, 12, 13, -14, 'br:190 gl', { wind: 10 }),
   hole(15, '砂の時計', 4, 274, 15, 12, 10, 'bl:160 br:205 pf gb', { w: 13 }),
-  hole(16, 'がけの宿', 3, 164, 38, 14, 0, 'gr gf'),
+  hole(16, 'がけの宿', 3, 164, 44, 18, 0, 'cl cr gb'),
   hole(17, 'あかねの回廊', 4, 368, 14, 16, -18, 'bl:195 br:260 gr'),
   hole(18, '一番星', 5, 464, 26, 13, 16, 'br:205 bl:315 pf gl gr'),
 ]),
 make({ id: 'yuki', name: 'こなゆきコース', theme: 'snow', level: 4, seed: 1201, wind: 7, w: 14, place: '北の雪山', note: '雪の中に、緑の道が一本。せまくて長い、いちばん手ごわいコース' }, (hole) => [
   hole(1, 'はじめの足あと', 4, 326, 19, 13, -14, 'br:195 gl'),
   hole(2, 'つららの滝', 3, 146, 28, 13, 0, 'pf gr'),
-  hole(3, '白うさぎの丘', 4, 342, 13, 18, 22, 'bl:185 br:245 gl'),
+  hole(3, '白うさぎの丘', 4, 342, 13, 18, 22, 'bz:205 gl'),
   hole(4, 'そりの道', 5, 472, 34, 14, -20, 'bl:210 br:320 gr', { s: 8 }),
   hole(5, '凍った湖', 4, 318, 15, 12, 18, 'pr:230 bl:175 gl gb'),
-  hole(6, 'もみの教会', 4, 356, 14, 16, -30, 'bl:235 br:180 gr'),
+  hole(6, 'もみの教会', 4, 356, 14, 16, -54, 'cp:210 gr'),
   hole(7, '雪だるま', 3, 126, 12, 16, 0, 'gl gr'),
-  hole(8, 'ふぶき峠', 4, 334, 11, 21, 12, 'br:205 gl gf', { wind: 10 }),
+  hole(8, 'ふぶき峠', 4, 334, 19, 21, 12, 'cv:258 br:190 gf', { wind: 10 }),
   hole(9, '銀世界', 5, 486, 20, 14, 26, 'bl:195 cx:335 br:270 gr'),
   hole(10, '粉砂糖の森', 4, 308, 15, 13, -18, 'bl:215 gl gr'),
   hole(11, '北風と旅人', 4, 374, 17, 15, 10, 'br:200 bl:265 gr', { wind: 10 }),
@@ -139,11 +142,12 @@ make({ id: 'yuki', name: 'こなゆきコース', theme: 'snow', level: 4, seed:
   hole(13, 'きつね火', 4, 330, 13, 14, 30, 'bl:230 br:172 gl'),
   hole(14, 'だんろの家', 5, 466, 12, 17, -12, 'br:190 bl:300 gl gr', { s: 11 }),
   hole(15, '雪どけ川', 4, 322, 22, 13, 14, 'cx:108 bl:210 pl:262 gr'),
-  hole(16, 'オーロラ台', 3, 168, 40, 15, 0, 'gl gr gb'),
+  hole(16, 'オーロラ台', 3, 172, 52, 18, 0, 'cv:92 cl gr'),
   hole(17, 'しろくまの背中', 4, 362, 16, 17, -22, 'bl:205 cx:300 gl', { dip: -4 }),
   hole(18, '冬の星座', 5, 492, 28, 15, 18, 'br:200 pl:330 bl:290 pf gr'),
 ]), ...MORE.map((m) => make(...m))].sort((a, b) => a.level - b.level);
 for (const h of COURSES.find((c) => c.id === 'yama').holes) h.theme = 'mountain';
+for (const c of COURSES) dressGreens(c.id, c.holes); // グリーンの形とうねり
 export const courseOf = (id) => COURSES.find((c) => c.id === id) || PUTTS.find((c) => c.id === id) || COURSES[0];
 export const yardsOf = (h) => Math.round(Math.hypot(h.green.x, h.green.z) / 0.9144);
 // 練習場。ホールは 1 つ。何度打ってもよく、球は置いた所へ戻る

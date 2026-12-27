@@ -1,27 +1,15 @@
-// 最初の画面のかざり。1 番ティーのうしろに、クラブハウス・旗かざり・風船・花だん・カートを置き、空に気球をうかべる
+// 最初の画面のかざり。1 番ティーのうしろに、ロッジ（lodge.js）・旗かざり・風船・花だん・カートを置き、空に気球をうかべる
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { std } from './flora.js';
+import { lodge } from './lodge.js';
 import { rng } from './terrain.js';
 const POP = ['#ff5f8f', '#ffd23c', '#4cb4ff', '#6fd36a', '#ff9a3a', '#b48cff'], C = (c) => new THREE.Color(c);
 export const tint = (g, c) => { const q = g.index ? g.toNonIndexed() : g, n = q.attributes.position.count, a = new Float32Array(n * 3), k = C(c); for (let i = 0; i < n; i++) a.set([k.r, k.g, k.b], i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.deleteAttribute('uv'); return q; };
 export const box = (w, h, d, x, y, z, c, r = 0) => tint((r ? new RoundedBoxGeometry(w, h, d, 3, r) : new THREE.BoxGeometry(w, h, d)).translate(x, y, z), c), cyl = (r0, r1, h, x, y, z, c, s = 16) => tint(new THREE.CylinderGeometry(r1, r0, h, s).translate(x, y + h / 2, z), c);
 export const one = (L, o = {}) => { const m = new THREE.Mesh(mergeGeometries(L), std({ vertexColors: true, roughness: 0.75, ...o })); m.castShadow = m.receiveShadow = true; return m; };
-const gable = (w, d, h, y, z0, c) => { const s = new THREE.Shape(); s.moveTo(-d / 2, 0); s.lineTo(0, h); s.lineTo(d / 2, 0); s.closePath(); return tint(new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false }).rotateY(Math.PI / 2).translate(-w / 2, y, z0), c); };
-function slopes(w, d, h, y, z0, c, t = 0.22, out = 0.7) { const L = []; for (const s of [-1, 1]) { const len = Math.hypot(d / 2, h) + out, a = Math.atan2(h, d / 2); const g = new THREE.BoxGeometry(w + out * 2, t, len).translate(0, t / 2, len / 2).rotateX(s > 0 ? a : Math.PI - a); if (s < 0) g.scale(1, 1, 1); L.push(tint(g.translate(0, y + h, z0), c)); } return L; }
 export function sign(text, w, h, bg, fg, font = 900) { const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round((1024 * h) / w); const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; const L = [].concat(text); L.forEach((t, i) => { let s = (c.height * 0.72) / L.length; do { g.font = `${font} ${s}px "Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif`; s *= 0.95; } while (g.measureText(t).width > c.width * 0.9); g.fillText(t, c.width / 2, (c.height * (i + 0.53)) / L.length); }); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.Mesh(new THREE.PlaneGeometry(w, h), std({ map: t, roughness: 0.6 })); }
-function house() { // 白い壁と三角屋根のクラブハウス。正面は +Z
-  const G = new THREE.Group(), W = '#fff7ea', wood = '#b9784a', dark = '#7b4a2c', L = [box(17, 5, 7, 0, 0.6 - 2, 0, '#c9b79c'), box(16, 3.6, 6, 0, 2.6, 0, W), gable(16, 6, 2.5, 4.4, 0, W), box(6.4, 5.6, 7, 0, 3.6, 0.3, W), box(16.1, 0.5, 6.1, 0, 1.1, 0, '#d8a06a')];
-  const front = new THREE.Shape(); front.moveTo(-3.2, 0); front.lineTo(0, 2.6); front.lineTo(3.2, 0); front.closePath(); L.push(tint(new THREE.ExtrudeGeometry(front, { depth: 7, bevelEnabled: false }).translate(0, 6.4, -3.2), W));
-  for (const x of [-7.4, -5.6, -3.8, 3.8, 5.6, 7.4]) L.push(box(0.26, 3, 0.26, x, 2.4, 4.6, wood)); L.push(box(16.4, 0.3, 2, 0, 0.98, 4, wood), box(16.4, 0.24, 0.3, 0, 3.9, 4.6, wood)); for (const s of [-1, 1]) { L.push(box(4.4, 0.12, 0.12, s * 5.6, 1.85, 4.6, wood)); for (let i = 0; i < 8; i++) L.push(box(0.09, 0.75, 0.09, s * (3.8 + i * 0.52), 1.45, 4.6, wood)); L.push(tint(new THREE.BoxGeometry(5.2, 0.16, 2.6).rotateX(0.24).translate(s * 5.6, 4.15, 3.9), '#ff8a4a')); }
-  for (let i = 0; i < 3; i++) L.push(box(3.4, 0.24, 0.5, 0, 0.12 + i * 0.27, 5.9 - i * 0.42, '#d9c4a4')); G.add(one(L));
-  const roof = [...slopes(16, 6, 2.5, 4.4, 0, '#ff7a4a')]; const top = []; for (const s of [-1, 1]) { const a = Math.atan2(2.6, 3.2), len = Math.hypot(3.2, 2.6) + 0.6; const g = new THREE.BoxGeometry(len, 0.22, 7.9); g.translate(len / 2, 0.11, 0).rotateZ(-a); if (s < 0) g.rotateY(Math.PI); top.push(tint(g.translate(0, 9, 0.35), '#ff6a3c')); } G.add(one([...roof, ...top], { roughness: 0.6 }));
-  const gl = [], fr = []; const win = (x, y, z, w, h) => { gl.push(box(w, h, 0.06, x, y, z, '#a9e2ff')); fr.push(box(w + 0.26, 0.14, 0.14, x, y + h / 2, z, '#ffffff'), box(w + 0.26, 0.18, 0.2, x, y - h / 2, z, '#ffffff'), box(0.13, h, 0.14, x - w / 2, y, z, '#ffffff'), box(0.13, h, 0.14, x + w / 2, y, z, '#ffffff'), box(0.07, h, 0.1, x, y, z, '#ffffff'), box(w, 0.07, 0.1, x, y, z, '#ffffff')); }; for (const s of [-1, 1]) { win(s * 6.6, 2.7, 3.03, 1.5, 1.6); win(s * 4.6, 2.7, 3.03, 1.5, 1.6); win(s * 1.7, 5.4, 3.83, 1.3, 1.3); } win(0, 5.4, 3.83, 1.3, 1.3);
-  gl.push(box(2.1, 2.6, 0.08, 0, 2.3, 3.84, '#8fd4f5')); fr.push(box(0.16, 2.7, 0.18, 0, 2.3, 3.86, '#ffffff'), box(0.18, 2.7, 0.18, -1.1, 2.3, 3.86, '#ffffff'), box(0.18, 2.7, 0.18, 1.1, 2.3, 3.86, '#ffffff'), box(2.5, 0.2, 0.2, 0, 3.68, 3.86, '#ffffff')); G.add(one(gl, { roughness: 0.12, metalness: 0.1, emissive: '#5fb4e0', emissiveIntensity: 0.25, envMapIntensity: 1.2 }), one(fr));
-  const clock = [tint(new THREE.CylinderGeometry(0.72, 0.72, 0.12, 32).rotateX(Math.PI / 2).translate(0, 7.3, 3.86), '#ffffff'), tint(new THREE.TorusGeometry(0.74, 0.09, 8, 32).translate(0, 7.3, 3.9), '#e8a51c'), box(0.07, 0.48, 0.05, 0, 7.52, 3.95, dark), tint(new THREE.BoxGeometry(0.07, 0.36, 0.05).translate(0, 0.18, 0).rotateZ(-1.9).translate(0, 7.3, 3.95), dark)]; G.add(one(clock));
-  G.add(one(Array.from({ length: 11 }, (_, i) => tint(new THREE.BoxGeometry(0.5, 0.1, 1.5).rotateX(0.5).translate((i - 5) * 0.5, 4.2, 4.4), i % 2 ? '#ffffff' : '#ff6f8f')))); /* 入口の日よけ。文字は、人や風船にかくれるので付けない */ G.add(one([cyl(0.05, 0.04, 3, 0, 8.9, 0.3, '#f4f4f4', 8)])); return G;
-}
 function bunting(a, b, n, sag, y) { // 2 本の柱の間の三角旗
   const L = [], P = (t) => new THREE.Vector3().lerpVectors(a, b, t).add(new THREE.Vector3(0, y - 4 * sag * t * (1 - t), 0)), d = b.clone().sub(a).setY(0).normalize(); for (let i = 0; i < n; i++) { const p = P((i + 0.12) / n), q = P((i + 0.88) / n), m = P((i + 0.5) / n); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([p.x, p.y, p.z, m.x, m.y - 0.42, m.z, q.x, q.y, q.z], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([-d.z, 0.3, d.x, -d.z, 0.3, d.x, -d.z, 0.3, d.x], 3)); L.push(tint(g, POP[i % 6])); } const line = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => P(i / 8))), 24, 0.012, 4); L.push(tint(line, '#ffffff')); for (const e of [a, b]) { L.push(cyl(0.045, 0.045, y + 0.1, e.x, e.y, e.z, '#ffffff', 10), tint(new THREE.SphereGeometry(0.1, 12, 10).translate(e.x, e.y + y + 0.14, e.z), '#ffd23c')); } return one(L, { side: THREE.DoubleSide });
 }
@@ -30,7 +18,7 @@ function balloonGeo(r, a, b, n = 12) { const g = new THREE.SphereGeometry(r, 48,
 export class HomeSet {
   constructor(scene, T, tee, name) {
     const G = (this.g = new THREE.Group()), H = (x, z) => T.height(tee.x + x, tee.z + z) - tee.h, R = rng(8), put = (o, x, z, a = 0, y = 0) => { o.position.set(x, H(x, z) + y, z); o.rotation.y = a; G.add(o); return o; }; G.position.set(tee.x, tee.h, tee.z); this.t = 0;
-    const hs = [[-26, -20], [-14, -20], [-26, -8], [-14, -26]].map(([x, z]) => H(x, z)); const h = house(); h.position.set(-20, Math.max(-1.5, Math.min(4, hs.reduce((a, b) => a + b) / 4)), -21); h.rotation.y = 0.86; G.add(h);
+    const hs = [[-26, -20], [-14, -20], [-26, -8], [-14, -26]].map(([x, z]) => H(x, z)); const h = lodge(); h.position.set(-20, Math.max(-1.5, Math.min(4, hs.reduce((a, b) => a + b) / 4)), -21); h.rotation.y = 0.86; G.add(h);
     G.add(bunting(new THREE.Vector3(-9.5, H(-9.5, 1), 1), new THREE.Vector3(-4.5, H(-4.5, -7.5), -7.5), 13, 0.5, 3.5), bunting(new THREE.Vector3(-4.5, H(-4.5, -7.5), -7.5), new THREE.Vector3(4.5, H(4.5, -10.5), -10.5), 13, 0.5, 3.5)); put(cart(), -7.8, -3.6, 0.35);
     // コースの名前の看板
     const b = new THREE.Group(), s = sign([name, 'ようこそ！'], 1.5, 0.86, '#fffaf0', '#7a4a2a'); s.position.set(0, 1.12, 0.05); b.add(s, one([box(1.66, 1.02, 0.08, 0, 1.12, 0, '#b9784a', 0.03), box(0.09, 1.3, 0.09, -0.62, 0.55, -0.02, '#8a5636'), box(0.09, 1.3, 0.09, 0.62, 0.55, -0.02, '#8a5636')])); put(b, -4.5, -2.1, 0.75);
@@ -43,5 +31,5 @@ export class HomeSet {
     scene.add(G);
   }
   update(dt) { this.t += dt; this.balls.forEach((b, i) => { b.rotation.z = Math.sin(this.t * 0.9 + i * 2) * 0.05; b.rotation.x = Math.sin(this.t * 0.7 + i) * 0.04; }); this.air.forEach((b, i) => { b.position.y = b.userData.y + Math.sin(this.t * 0.25 + i * 2) * 1.6; b.rotation.y = this.t * 0.05 + i; }); }
-  dispose() { this.g.removeFromParent(); this.g.traverse((o) => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } }); }
+  dispose() { this.g.removeFromParent(); this.g.traverse((o) => { o.geometry?.dispose(); if (o.material) { if (!o.material.bumpMap) o.material.map?.dispose(); o.material.dispose(); } }); }
 }

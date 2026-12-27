@@ -110,7 +110,15 @@ export function bushes(scene, list, uT) { if (!list.length) return; const m = ne
 
 // ── 立体の芝 ── ボールのまわりにだけ、葉を 1 枚ずつ生やす。ラフは長く、フェアウェイは短い
 const blades = (n, seed, spread, w) => { const R = rng(seed), P = [], N = [], K = [], I = []; for (let i = 0; i < n; i++) { const a = R() * 6.283, x = (R() - 0.5) * spread, z = (R() - 0.5) * spread, h = 0.62 + R() * 0.45, b = 0.12 + R() * 0.42, c = Math.cos(a), s = Math.sin(a), o = P.length / 3; for (const [t, k] of [[0, 1], [0.45, 0.85], [0.8, 0.5]]) for (const e of [-1, 1]) { P.push(x + c * b * t * t - s * w * k * e, h * t, z + s * b * t * t + c * w * k * e); N.push(-s * e * 0.35, 1, c * e * 0.35); K.push(t, t, t); } P.push(x + c * b, h, z + s * b); N.push(0, 1, 0); K.push(1, 1, 1); I.push(o, o + 1, o + 2, o + 2, o + 1, o + 3, o + 2, o + 3, o + 4, o + 4, o + 3, o + 5, o + 4, o + 5, o + 6); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); g.setIndex(I); return g; };
-export const mow = (x, z) => { const s = (v) => smooth(-0.06, 0.06, v); return s(Math.sin((x + z * 0.35) * 0.42)) * 0.65 + s(Math.sin((z - x * 0.2) * 0.62)) * 0.35; };
+// 刈り模様。コースごとに違う（同じ式を、地面のシェーダーと、手前の芝の色の両方で使う）。k は目の細かさ。C はグリーンの中心
+const MOW = {
+  cross: 's((x+z*.35)*.42*k)*.65+s((z-x*.2)*.62*k)*.35', stripe: 's((x*.35+z)*.62*k)', band: 's(x*.3*k)', check: 'p(x*.3*k,z*.3*k)', diamond: 'p((x+z)*.24*k,(x-z)*.24*k)', wave: 's((x+3.2*sin(z*.17*k)/k)*.42*k)', ring: 's(sqrt((x-CX)*(x-CX)+(z-CZ)*(z-CZ))*.52*k)', rake: 's((z+2.4*sin(x*.1*k)/k)*.95*k)', fine: 's((x-z)*.7*k)*.6+s((x+z)*.7*k)*.4',
+};
+const jsMow = Object.fromEntries(Object.entries(MOW).map(([k, e]) => [k, new Function('x', 'z', 'k', 'CX', 'CZ', 'sin', 'sqrt', 's', 'p', 'return ' + e)])), edge = (v) => smooth(-0.06, 0.06, Math.sin(v)), pair = (a, b) => smooth(-0.06, 0.06, Math.sin(a) * Math.sin(b));
+let mowC = [0, 0]; export const mowAt = (G) => (mowC = G ? [G.x, G.z] : [0, 0]);
+export const mow = (x, z) => jsMow[LOOK.mow?.[0] || 'cross'](x, z, 1, ...mowC, Math.sin, Math.sqrt, edge, pair);
+const fl = (e) => e.replace(/(^|[^\w.])(\d+)(?![\w.])/g, '$1$2.');
+export const mowGLSL = () => `float s_(float v){return smoothstep(-.06,.06,sin(v));} float p_(float a,float b){return smoothstep(-.06,.06,sin(a)*sin(b));}\n` + ['mowF', 'mowG'].map((n, i) => `float ${n}(float x,float z,float k){return ${fl(MOW[LOOK.mow?.[i] || (i ? 'check' : 'cross')]).replace(/\b([sp])\(/g, '$1_(').replaceAll('CX', `(${mowC[0].toFixed(2)})`).replaceAll('CZ', `(${mowC[1].toFixed(2)})`)};}`).join('\n');
 export class Lawn {
   constructor(scene, T, uT) { this.T = T; this.at = V(1e9, 0, 0); this.long = this.make(scene, blades(7, 21, 0.9, 0.055), 5200, uT, 0.1); this.short = this.make(scene, blades(9, 33, 2.6, 0.1), 9000, uT, 0.02); }
   make(scene, g, n, uT, k) { const m = new THREE.InstancedMesh(g, tuftMat(uT, k), n); m.frustumCulled = false; m.receiveShadow = true; m.count = 0; m.setColorAt(0, new THREE.Color()); scene.add(m); return m; }

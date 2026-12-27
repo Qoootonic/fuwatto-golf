@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeSky } from '../core/stage.js';
 import { clamp, lerp, smooth } from '../core/math.js';
 import { noise, rng, S } from './terrain.js';
-import { std, TURF, LOOK, setLook, turfTexture, Forest, Lawn, farForest, bushes, tuftMat, tuftGeo } from './flora.js';
+import { std, TURF, LOOK, setLook, mowGLSL, mowAt, turfTexture, Forest, Lawn, farForest, bushes, tuftMat, tuftGeo } from './flora.js';
 import { CUP } from './physics.js';
 import { PuttDecor } from './puttworld.js';
 import { Scenery } from './scenery.js';
@@ -25,7 +25,7 @@ function ground(T, tex, uni) {
   const m = std({ color: '#ffffff' }); m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uSplat: { value: tex }, uBox: { value: new THREE.Vector4(T.x0, T.z0, T.x1 - T.x0, T.z1 - T.z0) }, uTurf: { value: turfTexture() }, ...uni });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aWet; varying float vWet; varying vec3 vP; varying vec3 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=position; vG=normal; vWet=aWet;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vWet; varying vec3 vP; varying vec3 vG; uniform sampler2D uSplat; uniform vec4 uBox; uniform sampler2D uTurf; vec3 gBump; ${NOISE}\nvec4 tf(vec2 p){ vec4 t=texture2D(uTurf,p); return vec4(t.r/textureLod(uTurf,vec2(.5),10.).r,t.g,t.ba*2.-1.); }`).replace('#include <color_fragment>', `
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vWet; varying vec3 vP; varying vec3 vG; uniform sampler2D uSplat; uniform vec4 uBox; uniform sampler2D uTurf; vec3 gBump; ${NOISE}\n${mowGLSL()}\nvec4 tf(vec2 p){ vec4 t=texture2D(uTurf,p); return vec4(t.r/textureLod(uTurf,vec2(.5),10.).r,t.g,t.ba*2.-1.); }`).replace('#include <color_fragment>', `
       vec4 sp=texture2D(uSplat,(vP.xz-uBox.xy)/uBox.zw); vec3 sd=(sp.rgb-.5)*16.; float far=length(vP-cameraPosition), aa=clamp(far*.0016,.03,.6);
       float big=n2(vP.xz*.07), mid=n2(vP.xz*.55), sm=n2(vP.xz*2.3); vec2 rp=mat2(.8,.6,-.6,.8)*vP.xz;
       // 長さの違う芝を、目の細かさを変えて重ねる。遠くでは、大きな目がまだらに見える
@@ -33,8 +33,8 @@ function ground(T, tex, uni) {
       sd.r+=(tr.g-.35)*.34; sd.g+=(tl.g-.35)*.05; sd.b+=(tr.g-.3)*.16;
       vec3 rough=mix(ROUGH0,ROUGH1,clamp(big*.55+mid*.3+sm*.25,0.,1.))*mix(mix(.25,1.,tr.r)*(.55+.5*clump),.8+.2*sin((vP.x*.5+vP.z)*2.2+sm*3.+mid*7.)*.35+.16*(tr.r-.5),LOOSE); rough=mix(rough,rough*mix(vec3(1.5,1.12,.8),vec3(1.06,1.03,1.),LOOSE),smoothstep(.62,.9,n2(vP.xz*.19+9.))*.55);
       vec3 semi=mix(SEMI0,SEMI1,mid)*mix(.35,1.,ts.r)*(.7+.32*clump);
-      float st=smoothstep(-.06,.06,sin((vP.x+vP.z*.35)*.42)), cr=smoothstep(-.06,.06,sin((vP.z-vP.x*.2)*.62)); vec3 fair=mix(FAIR0,FAIR1,st*.65+cr*.35)*mix(.42,1.,tl.r)*(.86+.15*clump)*(.93+.14*mid);
-      float gs=smoothstep(-.08,.08,sin(vP.x*1.5))*.5+smoothstep(-.08,.08,sin(vP.z*1.5))*.5; vec3 grn=mix(GREEN0,GREEN1,gs)*mix(.72,1.,tg.r)*(.95+.08*mid);
+      vec3 fair=mix(FAIR0,FAIR1,mowF(vP.x,vP.z,1.))*mix(.42,1.,tl.r)*(.86+.15*clump)*(.93+.14*mid);
+      float gs=mowG(vP.x,vP.z,GRK); vec3 grn=mix(GREEN0,GREEN1,gs)*mix(.72,1.,tg.r)*(.95+.08*mid);
       // 砂: ならした筋、粒、ふちの影
       float rk=sin((vP.x*.8+vP.z)*13.+sm*3.5+mid*6.), gn=h2(floor(vP.xz*260.)), near=1.-smoothstep(4.,17.,far); vec3 sand=mix(SAND0,SAND1,mid*.55+.45*sm)*(1.+.1*rk*mix(.35,1.,near))*(1.+(gn-.5)*.3*(1.-smoothstep(2.,7.,far))); sand*=mix(1.,.62,smoothstep(-.5,-.02,sd.b)); sand=mix(vec3(.2,.125,.06)*(.7+.5*sm),sand,smoothstep(-.02,-.12,sd.b));
       float cliff=smoothstep(.74,.58,vG.y+(sm-.5)*.12); float lay=n2(vec2(vP.y*2.4+mid*2.,(vP.x+vP.z)*.22)); vec3 rock=mix(CLIFF0,CLIFF1,lay)*(.72+.5*n2(vec2(vP.x+vP.z,vP.y)*3.1)); rock=mix(rock,rough,SNOWY*(.45+.4*n2(vec2(vP.y*1.3,(vP.x+vP.z)*.3)))); vec3 col=mix(rough,rock,cliff*.9);
@@ -44,9 +44,9 @@ function ground(T, tex, uni) {
       float wet=vWet; vec3 mud=mix(vec3(.05,.17,.16),vec3(.3,.23,.14)*(.75+.5*sm),smoothstep(-.9,.05,wet)); float kw=smoothstep(.1,.36,wet+mid*.2+(tr.g-.3)*.12); col=mix(mud,col,kw);
       col*=mix(vec3(1.),vec3(.46,.56,.68),sp.a*.85);
       vec2 bn=mix(tr.ba,ts.ba,1.-kr); bn=mix(tl.ba,bn,kf); bn=mix(tg.ba*.45,bn,kg); bn=mix(vec2(.8,1.)*cos((vP.x*.8+vP.z)*13.+sm*3.5+mid*6.)*.34*near,bn,ks); gBump=vec3(bn.x,0.,bn.y)*(1.-cliff)*kw*(1.-smoothstep(14.,70.,far))*.62;
-      diffuseColor.rgb=col;`.replace(/(ROUGH|SEMI|FAIR|GREEN)([01])/g, (_, k, i) => v3(TURF[k.toLowerCase()][+i])).replace(/(SAND|CLIFF)([01])/g, (_, k, i) => v3(LOOK[k.toLowerCase()][+i])).replaceAll('LOOSE', TURF.loose.toFixed(2)).replace('SNOWY', LOOK.key === 'snow' ? '1.' : '0.').replace('FRINGE', v3(TURF.fringe)))
+      diffuseColor.rgb=col;`.replace(/(ROUGH|SEMI|FAIR|GREEN)([01])/g, (_, k, i) => v3(TURF[k.toLowerCase()][+i])).replace(/(SAND|CLIFF)([01])/g, (_, k, i) => v3(LOOK[k.toLowerCase()][+i])).replaceAll('LOOSE', TURF.loose.toFixed(2)).replace('SNOWY', LOOK.key === 'snow' ? '1.' : '0.').replace('FRINGE', v3(TURF.fringe)).replace('GRK', T.putt ? '4.5' : '2.6'))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(normal+(viewMatrix*vec4(gBump,0.)).xyz);');
-  }; m.customProgramCacheKey = ((k) => () => k)('ground-' + LOOK.key); const M = new THREE.Mesh(g, m); M.receiveShadow = true; M.name = 'ground'; return M;
+  }; m.customProgramCacheKey = ((k) => () => k)('ground-' + LOOK.key + T.hole.green.x + ',' + T.hole.green.z); const M = new THREE.Mesh(g, m); M.receiveShadow = true; M.name = 'ground'; return M;
 }
 function hills(T) { // コースの外の山なみ
   const C = 28, xs = [], zs = [], cx = (T.x0 + T.x1) / 2; for (let v = -1000; v <= 1000; v += C * (Math.abs(v) > 420 ? 2 : 1)) { xs.push(cx + v); zs.push(v); }
@@ -61,7 +61,7 @@ function hills(T) { // コースの外の山なみ
 const paint = (g, f) => { const n = g.attributes.position.count, a = new Float32Array(n * 3), c = new THREE.Color(); for (let i = 0; i < n; i++) { c.set(f(g.attributes.position.getY(i), i)); a.set([c.r, c.g, c.b], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; };
 export class World {
   constructor(T, env) {
-    this.T = T; setLook(T.hole.theme || 'mountain', T.sky); const L0 = LOOK, S3 = (this.scene = new THREE.Scene()), uT = (this.uT = { value: 0 }); S3.background = makeSky(L0.sky.sea, L0.sky); S3.backgroundRotation.y = 2.2; S3.environment = env; S3.environmentIntensity = 0.35; S3.fog = new THREE.Fog(...L0.fog);
+    this.T = T; setLook(T.hole.theme || 'mountain', T.sky); mowAt(T.putt ? null : T.hole.green); const L0 = LOOK, S3 = (this.scene = new THREE.Scene()), uT = (this.uT = { value: 0 }); S3.background = makeSky(L0.sky.sea, L0.sky); S3.backgroundRotation.y = 2.2; S3.environment = env; S3.environmentIntensity = 0.35; S3.fog = new THREE.Fog(...L0.fog);
     const sun = (this.sun = new THREE.DirectionalLight(L0.sun[0], L0.sun[1])); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.03; sun.shadow.radius = 2; this.sunAt = L0.sun[2]; this.shadow(9); S3.add(sun, sun.target, new THREE.HemisphereLight(...L0.hemi));
     this.tex = splat(T); S3.add((this.ground = ground(T, this.tex, {}))); const hl = hills(T); hl.mesh.receiveShadow = false; S3.add(hl.mesh);
     // 木

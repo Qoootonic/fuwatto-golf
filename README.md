@@ -282,6 +282,10 @@ tools/check/       自動の点検
 - **パターゴルフのホールを増やす** … `src/game/data/putts.js` に 1 行足します（形・カップ・しかけの数値）。動きは `putt.js`、見た目は `puttworld.js`、点検は `npm run check:putts` です。ミニゲームの決まりは `games.js` です。
 - **ホールを増やす** … `src/game/data/courses.js` に、`mk()` で 1 行足します（中心線・グリーン・池・バンカーの数値）。地形、景色、地図、当たり判定は全部ここから作られます。`npm run check:game` が、ピンの場所や傾きの無理を調べ、自動とライバルで回って打数を確かめます。2 つめのコースを足すには、画面にコース選びを作る必要があります。
 - **ストーリーを変える** … 会話・目標・ごほうびは `src/game/data/story.js`、ぬしの見た目は `data/bosslook.js`（直したら `npm run bake:caddie -- boss` で顔の絵を作り直します）。`npm run check:story` で、つながりを点検できます。
+- **グリーン** … `data/greens.js` の `PLAN` で、18 ホールの「形 うねり」を選びます。形は大きな・横に広い・たてに長い・そら豆・ふたごなど、うねりは二段・三段・左右二段・馬の背・砲台・すりばち・まん中に谷・奥へ流れるなどです。カップの場所は、平らな所から自動で 4 つ選びます。
+- **芝の色と刈り模様** … `data/themes.js` の `DRESS`。コースごとに、フェアウェイとグリーンの模様（市松・波・輪・ひし形など）と色が違います。
+- **思いきったホール** … `data/courses.js` の置く物に、深い谷 `cv`、断崖のグリーン `cl` `cr`、曲がりの内側の池 `cp`、まん中のバンカー `bc` などがあります。
+- **最初の画面の男女** … `data/homecast.js`。開くたびに、男女 1 人ずつをランダムに選びます。試着室で作ったキャラも出てきます。ロッジは `lodge.js` です。
 - **天気・使いきりの道具・称号を増やす** … `data/skies.js`・`data/items.js`・`data/titles.js`。`npm run check:extras` で点検できます。
 - **道具・ライバルを増やす** … `data/gear.js`・`data/rivals.js` に 1 行足すと、画面に並びます。
 - **共通の骨組み** … `src/core/skeleton.js`。骨の名前は VRM Humanoid と同じです。動きは `src/core/swing.js`。クラブの長さと構えは体格から自動で決めます。
