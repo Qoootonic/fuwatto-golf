@@ -232,7 +232,7 @@ export class Swinger {
     r.q.upperChest.multiply(rot(AX.x, (b * 0.8 - 1) * D2R)); r.fk();
     const hq = rot(AX.y, (v ? 3 : -7) * D2R + sw * 0.03).multiply(rot(AX.z, (v ? -2 : 5) * D2R)).multiply(rot(AX.x, (1 + b * 0.5) * D2R)); r.q.head.copy(hq); r.q.neck.copy(r.q.upperChest).slerp(hq, 0.5); r.fk();
     // クラブ: ヘッドを左前の地面へ
-    const yaw = (v ? 38 : 32) * D2R, hy = r.p.leftUpperArm.y - m.arm * 0.985, el = Math.asin(clamp((hy - 0.004) / s.Lg, 0.2, 0.97));
+    const yaw = (v ? 38 : 32) * D2R, hy = r.p.leftUpperArm.y - m.arm * 0.985, lieA = spec.lie * D2R; let el = 1; for (let i = 0; i < 8; i++) el = Math.asin(clamp((hy - 0.004 - 0.085 * Math.sin(Math.max(0, el - lieA))) / s.Lg, 0.2, 0.97)); // つま先が芝に沈まない高さ
     const out = V(Math.sin(yaw), 0, Math.cos(yaw)), D = out.clone().multiplyScalar(Math.cos(el)).add(V(0, -Math.sin(el), 0)), U = D.clone().negate();
     const F = out.clone().cross(V(0, 1, 0)).negate().normalize(); const cq = basis(F, U, F.clone().cross(U));
     const H = V(r.p.leftUpperArm.x + 0.085, hy, r.p.leftUpperArm.z + 0.13); // 握りの中心

@@ -142,6 +142,42 @@ export function makeGarments(b) {
     return [Math.max(s, -0.0 + (t - tL + 0.02)), Math.min(0.006 - (y - cutX(x, z)), Math.max(tL - 0.022 - t, b.arm(x, y, z) - 0.03))];
   } });
 
+  // ── 水着 ── スポーツタイプ。肩ひもは太め、股ぐりは浅め
+  const fill = ellipsoid([0, b.crotch + 0.008, -0.022], [0.036, 0.026, 0.094]);
+  const suit = (o) => (x, y, z) => { const d = smin(b.upper(x, y, z, o), b.leg(x, y, z, o), 0.03); return y < b.crotch + 0.1 ? smin(d, fill(x, y, z), 0.04) : d; };
+  const legCut = (x, z) => { const u = Math.max(0, A(x) - 0.02), f = mix(0.3, 0.5, ss(-0.05, 0.05, z)); return b.crotch - 0.014 + f * (Math.hypot(u, 0.02) - 0.02) + 1.7 * u * u; }; // 脚の付け根の線
+  const swimW = 0.0042;
+  if (F) {
+    const strap = (x, y, z) => { // 正=布の外: 前後の襟ぐりと袖ぐり
+      const scoop = z > -0.005 ? 1.236 : 1.215, u = (A(x) - 0.0) / 0.052, v = (1.33 - y) / (1.33 - scoop);
+      return Math.max(v < 1 ? (1 - Math.hypot(Math.min(u, 9), v < 0 ? 0 : v)) * 0.05 : (1 - Math.hypot(u, v)) * 0.05, hole(x, y, z, 0.022, -0.02));
+    };
+    const band = (name, low, w) => { const s0 = suit(swimW), e = (x, y, z) => Math.max(strap(x, y, z), low(x, y, z)); P.push({ name, f: (x, y, z) => smax(s0(x, y, z), e(x, y, z), 0.003), shell: [s0, 0.0058], res: 0.0026, bounds: { min: [-0.24, 0.76, -0.24], max: [0.24, cy + 0.02, 0.24] }, w, uv: (x, y, z) => uvTop(x, y, z, 0), zone: (x, y, z) => [-(e(x, y, z) + 0.008), Math.min(A(A(x) - 0.092 - 0.02 * ss(1.0, 0.9, y) + 0.018 * ss(0.98, 1.06, y) * ss(1.16, 1.08, y)) - 0.004, FAR)] }); };
+    band('top_onepiece', (x, y, z) => legCut(x, z) - y, { noArm: true, soft: 0.04 });
+    { // ビキニ: 三角タイプとフリルタイプ
+      const s0 = suit(swimW), sb = { min: [-0.24, 1.08, -0.24], max: [0.24, cy + 0.02, 0.24] }, under = (y) => A(y - 1.1175) - 0.0085;
+      const line = (x, y, z, bk = 1.115) => Math.max(A(A(x) - mix(0.058, 0.066, ss(1.2, 1.29, y))) - 0.0062, (z > -0.02 ? 1.18 : bk) - y); // 肩ひも
+      const cup = (x, y, z) => { const a = A(x), u = (a - 0.056) / 0.055, v = (y - 1.168) / 0.062; return z < 0.01 ? 0.05 : (Math.hypot(u * (1 + 0.28 * Math.max(0, v)), v) - 1) * 0.05; };
+      const tri = (x, y, z) => smin(Math.min(under(y), line(x, y, z)), cup(x, y, z), 0.012);
+      const ban = (x, y, z) => Math.min(Math.max(A(y - 1.158) - 0.05 + 0.028 * ss(0.02, -0.05, z), -9), line(x, y, z, 1.15));
+      const mk = (e) => (x, y, z) => smax(s0(x, y, z), e(x, y, z), 0.0025);
+      P.push({ name: 'top_bikini', noCover: true, f: mk(tri), shell: [s0, 0.0058], bounds: sb, res: 0.0022, w: { noArm: true }, uv: (x, y, z) => uvTop(x, y, z, 0), zone: (x, y, z) => [Math.min(-(tri(x, y, z) + 0.0055), Math.max(line(x, y, z) - 0.002, 1.225 - y)), FAR] });
+      const ruf = (x, y, z) => { const t = clamp((1.205 - y) / 0.066, 0, 1), th = Math.atan2(x, z), o = 0.004 + t * (0.011 + 0.0045 * Math.sin(th * 24)); return smax(A(suit(swimW + o)(x, y, z)) - 0.0024, Math.max(y - 1.205, 1.139 + 0.003 * Math.sin(th * 24) - y), 0.0015); };
+      P.push({ name: 'top_frill', noCover: true, f: (x, y, z) => smin(mk(ban)(x, y, z), y > 1.12 && y < 1.22 ? ruf(x, y, z) : FAR, 0.002), bounds: sb, res: 0.0021, w: { noArm: true }, uv: (x, y, z) => uvTop(x, y, z, 0), zone: (x, y, z) => [Math.max(A(y - 1.146 - 0.003 * Math.sin(Math.atan2(x, z) * 24)) - 0.0035, -(s0(x, y, z) - 0.006)), FAR] });
+      // ボトム: 両脇にリボン
+      const yt = yB - 0.036, sy = yt - 0.017, e = (x, y, z) => { const a = A(x); return Math.max(y - yt - 0.006 * ss(0.03, 0.14, a), legCut(x, z) + 0.014 * ss(0.05, 0.12, a) - y); };
+      let ex = 0.1; while (s0(ex, sy, -0.01) < 0 && ex < 0.25) ex += 0.0005;
+      const lp = [[0.022, 0.012], [-0.022, 0.012], [0.012, -0.034], [-0.013, -0.03]].map(([dz, dy], i) => (i < 2 ? ellipsoid([ex + 0.005, sy + dy * 0.55, -0.01 + dz * 0.62], [0.0036, 0.0085, 0.0135]) : capsule([ex + 0.002, sy, -0.01], [ex + 0.009, sy + dy, -0.01 + dz], 0.0024, 0.0036))), knot = ellipsoid([ex + 0.004, sy, -0.01], [0.0055, 0.0065, 0.0055]);
+      const bow = (x, y, z) => { const a = A(x); if (a < 0.09) return FAR; let d = knot(a, y, z); for (const q of lp) d = smin(d, q(a, y, z), 0.002); return d; };
+      P.push({ name: 'bottom_bikini', noCover: true, f: (x, y, z) => Math.min(smax(s0(x, y, z), e(x, y, z), 0.0025), bow(x, y, z)), shell: [(x, y, z) => (bow(x, y, z) < 0.004 ? 0 : s0(x, y, z)), 0.0058], bounds: { min: [-0.24, 0.76, -0.24], max: [0.24, yt + 0.02, 0.24] }, res: 0.0022, w: { noArm: true, soft: 0.04 }, uv: (x, y, z) => [(ang(x, z) / (2 * Math.PI)) * 0.8, y, 0, 0.8], zone: (x, y, z) => [Math.min(-(e(x, y, z) + 0.005), bow(x, y, z) - 0.001), FAR] });
+    }
+    band('top_swimtop', (x, y, z) => 1.112 - y, { noArm: true });
+  }
+  {
+    const yt = yB - (F ? 0.03 : 0.02), s0 = suit(swimW), e = (x, y, z) => Math.max(y - yt, legCut(x, z) - y);
+    if (F) P.push({ name: 'bottom_swim', f: (x, y, z) => smax(s0(x, y, z), e(x, y, z), 0.003), shell: [s0, 0.0058], res: 0.0026, bounds: { min: [-0.24, 0.76, -0.24], max: [0.24, yt + 0.02, 0.24] }, w: { noArm: true, soft: 0.04 }, uv: (x, y, z) => [(ang(x, z) / (2 * Math.PI)) * 0.8, y, 0, 0.8], zone: (x, y, z) => [y - yt > -0.014 ? -0.02 : -(e(x, y, z) + 0.006), FAR] });
+  }
+
   // ── アウター ──
   const vneck = (x, y, z) => (z > -0.03 ? (y - (cut(0.05) - (F ? 0.125 : 0.145))) * 0.44 - A(x) * 1.0 : -FAR); // 正=V の内側
   const yVest = yB - 0.045;
@@ -169,10 +205,15 @@ export function makeGarments(b) {
   P.push({ name: 'outer_cardigan', f: (x, y, z) => smax(cd0(x, y, z), cdE(x, y, z), 0.004) - 0.0014 * ss(-0.02, -0.017, cdE(x, y, z)), bounds, shell: [cd0, 0.0065], uv: uvTop, zone: (x, y, z) => { const t = b.armT(x, y, z); return [Math.min(-(cdE(x, y, z) + 0.019), y - yCd - 0.02, Math.max(tL - 0.045 - t, b.arm(x, y, z) - 0.05)), FAR]; } });
 
   // ── ボトムス ──
-  const side = (x, y, z) => { const cx = y > b.crotch ? 0 : 0.08; return A(x) > cx ? A(z - (y > b.crotch ? -0.01 : b.legAt(y)[3])) : FAR; };
+  const side = (x, y, z) => { const cx = y > b.crotch + 0.06 ? 0 : 0.085; return A(x) > cx ? A(z - (y > b.crotch ? -0.01 : b.legAt(y)[3])) : FAR; };
   const pocket = (x, y, z) => (z > -0.02 && A(x) > 0.05 ? A((A(x) - (F ? 0.1 : 0.108)) * 0.8 + (y - (yB - 0.07)) * 0.45) - 0.0011 + (y < yB - 0.115 || y > yB - 0.034 ? 0.02 : 0) : FAR);
   const pt = pants({ hem: F ? 0.1 : 0.098, off: 0.0055, hemOff: F ? 0.017 : 0.021 });
   P.push({ name: 'bottom_pants', f: pt, bounds: legBounds(0.09), uv: uvLeg, zone: (x, y, z) => [Math.max(Math.min(pocket(x, y, z), side(x, y, z) - 0.006), y - yB + 0.033), beltZ(x, y)] });
+  { // サーフパンツ（ひざ上丈・腰ひも・横の切り替え）
+    const h = F ? 0.735 : 0.63, su = pants({ hem: h, off: 0.0085, hemOff: F ? 0.02 : 0.019, belt: false, wr: 0.002 }), kn = [-1, 1].flatMap((s) => { const y0 = yB - 0.016, zf = b.torsoAt(y0)[3] + b.torsoAt(y0)[1] + 0.0105; return [capsule([0, y0, zf], [s * 0.011, y0 - 0.052, zf + 0.004], 0.0021), capsule([0, y0, zf + 0.001], [s * 0.016, y0 - 0.009, zf + 0.002], 0.0021), capsule([s * 0.016, y0 - 0.009, zf + 0.002], [0, y0 - 0.002, zf + 0.002], 0.0019)]; });
+    const cord = (x, y, z) => { let d = 9; for (const q of kn) d = Math.min(d, q(x, y, z)); return d; };
+    P.push({ name: 'bottom_surf', f: (x, y, z) => { const d = su(x, y, z); return z > 0.04 && A(x) < 0.03 ? smin(d, cord(x, y, z), 0.001) : d; }, cover: su, bounds: legBounds(h), res: 0.0028, uv: uvLeg, zone: (x, y, z) => [Math.max(side(x, y, z) >= FAR ? FAR : side(x, y, z) - 0.03 - 0.02 * Math.sin(y * 24), y - yB + 0.03), Math.min(z > 0.04 && A(x) < 0.03 ? cord(x, y, z) - 0.0004 : FAR, A(y - h - 0.012) - 0.0028)] });
+  }
   const shH = F ? 0.69 : 0.545;
   const st = pants({ hem: shH, off: 0.0065, hemOff: F ? 0.016 : 0.02, cuff: 0.022 });
   P.push({ name: 'bottom_shorts', f: st, bounds: legBounds(shH), uv: uvLeg, zone: (x, y, z) => [Math.min(pocket(x, y, z), y - shH - 0.021), beltZ(x, y)] });
@@ -197,6 +238,8 @@ export function makeGarments(b) {
       return { position: V, uv, index: idx, zone, normal: normals(V, idx, (p) => { const k2 = p.map((q) => Math.round(q * 2e4)).join(); return k2; }) };
     };
     P.push({ name: 'bottom_skirt', mesh: () => skirt(0.655, 0.07, 22, 0.014), cover: (x, y, z) => Math.max(b.torso(x, y, z, 0.007), y - yB), w: { skirt: true, noArm: true } });
+    P.push({ name: 'bottom_pareo', mesh: () => { // 巻きスカート風。片側が長い
+      const m = skirt(0.6, 0.075, 7, 0.016), V = m.position; for (let i = 0; i < V.length; i += 3) { const q = ss(yB - 0.06, 0.6, V[i + 1]), a = Math.atan2(V[i], V[i + 2]); V[i + 1] += q * 0.13 * (0.5 + 0.5 * Math.cos(a - 0.9)); } m.zone = m.zone.map((z, i) => [((i / 3) | 0) >= 0 ? Math.floor(i / 71) >= 21 ? -0.02 : 0.02 : 0.02, 0.05]); m.normal = normals(V, m.index, (p) => p.map((q) => Math.round(q * 2e4)).join()); return m; }, cover: (x, y, z) => Math.max(b.torso(x, y, z, 0.007), y - yB), w: { skirt: true, noArm: true } });
     P.push({ name: 'bottom_flare', mesh: () => skirt(0.665, 0.088, 9, 0.02), cover: (x, y, z) => Math.max(b.torso(x, y, z, 0.007), y - yB), w: { skirt: true, noArm: true } });
   }
   const bz = b.torsoAt(yB - 0.016), bzf = bz[3] + bz[1] + 0.0105;
@@ -241,6 +284,10 @@ export function makeGarments(b) {
   const bs = (h) => ({ min: [-an[0] - 0.06 * k, -0.004, tz(-0.09)], max: [an[0] + 0.06 * k, h, tz(0.17)] });
   const shoeW = { shoe: true, noArm: true };
   const laceZ = (x0, y, z) => { const x = A(x0); let m = FAR; for (let i = 0; i < 4; i++) { const q = i / 3; m = Math.min(m, len(Math.max(A(x - an[0] - 0.002) - 0.014 * k, 0), y - (0.081 - q * 0.0175) * k - 0.0005, z - tz(0.022 + q * 0.043)) - 0.0029); } return m; };
+  { // ビーチサンダル（幅広の甲バンド）
+    const toeOut = (x, z, g) => outline(x, 0.03 * k, z, g);
+    P.push({ name: 'shoes_slide', f: (x0, y, z) => { const x = A(x0), sl = smax(toeOut(x, z, 0.0035), Math.max(0.002 - y, y - 0.019 * k), 0.006); const o = Math.min(b.foot(x, y, z), b.leg(x, y, z)); const st = smax(smax(o - 0.0062, -(o - 0.0022), 0.001), Math.max(A(z - tz(0.05) + (y - 0.05) * 0.5) - 0.0265 * k, 0.012 - y, y - 0.064 * k), 0.005); return Math.min(smax(sl, -(o - 0.0008), 0.002), st); }, bounds: bs(0.1), res: 0.0016, w: shoeW, zone: (x, y, z) => [y - 0.0205 * k, FAR] });
+  }
   P.push({ name: 'shoes_saddle', f: shoe({ sole: 0.021 }), bounds: bs(0.12), res: 0.002, w: shoeW, zone: (x, y, z) => [Math.max(A(z - tz(0.018) + (y - 0.05) * 0.35) - 0.026 * k, 0.021 * k - y), Math.min(y - 0.0212 * k, laceZ(x, y, z))] });
   P.push({ name: 'shoes_sporty', f: shoe({ sole: 0.027, chunky: 0.006 }), bounds: bs(0.12), res: 0.002, w: shoeW, zone: (x, y, z) => { const w1 = A((z - tz(-0.012)) * 0.9 - (y - 0.045 * k) * 0.8 - 0.0) - 0.005, w2 = A((z - tz(0.006)) * 0.9 - (y - 0.045 * k) * 0.8) - 0.005; return [Math.min(Math.max(Math.min(w1, w2), 0.03 * k - y, y - 0.075 * k), z - tz(-0.055)), Math.min(y - 0.0272 * k, laceZ(x, y, z))]; } });
   P.push({ name: 'shoes_hicut', f: shoe({ sole: 0.022, shaft: 0.165 * (F ? 1 : 1.12) }), bounds: bs(0.2), res: 0.002, w: shoeW, zone: (x, y, z) => [Math.min(-(z - tz(0.108)), Math.max(-(z - tz(0.108)), 0.022 * k - y), -(y - 0.15 * (F ? 1 : 1.12))), Math.min(y - 0.0222 * k, laceZ(x, y, z))] });

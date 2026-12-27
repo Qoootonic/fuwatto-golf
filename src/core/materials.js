@@ -7,12 +7,12 @@ import * as THREE from 'three';
 export const PATTERNS = { none: '無地', stripe: 'ボーダー', pin: 'ピンストライプ', check: 'タータン', gingham: 'ギンガム', argyle: 'アーガイル', dot: 'ドット', star: '星', camo: 'もこもこ迷彩' };
 const PID = Object.fromEntries(Object.keys(PATTERNS).map((k, i) => [k, i]));
 
-export const shared = { env: null, uTime: { value: 0 }, uRimColor: { value: new THREE.Color('#dff1ff') } };
+export const shared = { env: null, studio: null, uTime: { value: 0 }, uRimColor: { value: new THREE.Color('#dff1ff') } };
 
 const PARS = /* glsl */ `
 varying vec3 vZone; varying vec3 vRest; varying vec3 vStrand; varying vec2 vPuv;
 uniform vec3 uA; uniform vec3 uB; uniform vec3 uPat; uniform vec3 uPat2; uniform int uPid; uniform float uPscale; uniform float uRim; uniform vec3 uShade; uniform vec3 uRimColor; uniform float uAoAmt;
-uniform sampler2D uFace; uniform vec4 uFaceRect; uniform vec4 uArm;
+uniform sampler2D uFace; uniform vec4 uFaceRect; uniform vec4 uArm; uniform vec2 uMetalA;
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
 float aa(float d){ float w=max(fwidth(d),1e-5); return 1.-smoothstep(-w,w,d); }
@@ -38,25 +38,25 @@ const LIGHT = (skin) => `
 	vec3 ramp = ${skin ? 'vec3( smoothstep(-.02,.42,rawNL), smoothstep(.0,.56,rawNL), smoothstep(.02,.62,rawNL) )' : 'vec3( smoothstep(.0,.6,rawNL) )'};
 	vec3 irradiance = mix( vec3(dotNL), ramp, .86 ) * directLight.color;`;
 
-export function toon({ kind = 'cloth', color = '#ffffff', a = '#ffffff', b = '#ffffff', gloss, metal = 0, double = false, face = null, faceRect = [0, 0, 1, 1] } = {}) {
+export function toon({ kind = 'cloth', color = '#ffffff', a = '#ffffff', b = '#ffffff', gloss, metal = 0, double = false, face = null, faceRect = [0, 0, 1, 1], studio = kind === 'metal', metalA = null } = {}) {
   const P = { skin: [0.5, 0.3, '#d98a86'], cloth: [0.62, 0.34, '#8b86b8'], hair: [0.42, 0.4, '#7c6a9c'], shoe: [0.3, 0.35, '#8b86b8'], plastic: [0.2, 0.4, '#8b86b8'], metal: [0.22, 0.25, '#7780a0'], fur: [0.9, 0.55, '#b9a6d6'] }[kind];
   const m = new (kind === 'shoe' || kind === 'plastic' ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ color, roughness: gloss ?? P[0], metalness: kind === 'metal' ? 0.85 : metal, side: double ? THREE.DoubleSide : THREE.FrontSide });
   if (m.isMeshPhysicalMaterial) { m.clearcoat = 0.7; m.clearcoatRoughness = 0.18; }
   m.envMapIntensity = kind === 'metal' ? 1.1 : kind === 'plastic' || kind === 'shoe' ? 0.5 : 0.22;
-  m.envMap = shared.env;
-  const u = (m.userData.u = { uA: { value: new THREE.Color(a) }, uB: { value: new THREE.Color(b) }, uPat: { value: new THREE.Color('#fff') }, uPat2: { value: new THREE.Color('#fff') }, uPid: { value: 0 }, uPscale: { value: 1 }, uRim: { value: P[1] }, uShade: { value: new THREE.Color(P[2]) }, uAoAmt: { value: 1 }, uFace: { value: face }, uFaceRect: { value: new THREE.Vector4(...faceRect) }, uArm: { value: new THREE.Vector4() }, uRimColor: shared.uRimColor });
-  m.defines = { ...(m.defines || {}), ['K_' + kind.toUpperCase()]: 1 }; if (face) m.defines.FACE = 1;
-  m.customProgramCacheKey = () => kind + (face ? 'F' : '');
+  m.envMap = studio ? shared.studio : shared.env; if (studio && kind !== 'metal') m.envMapIntensity = 0.9;
+  const u = (m.userData.u = { uA: { value: new THREE.Color(a) }, uB: { value: new THREE.Color(b) }, uPat: { value: new THREE.Color('#fff') }, uPat2: { value: new THREE.Color('#fff') }, uPid: { value: 0 }, uPscale: { value: 1 }, uRim: { value: P[1] }, uShade: { value: new THREE.Color(P[2]) }, uAoAmt: { value: 1 }, uFace: { value: face }, uFaceRect: { value: new THREE.Vector4(...faceRect) }, uArm: { value: new THREE.Vector4() }, uMetalA: { value: new THREE.Vector2(...(metalA || [0, 0])) }, uJig: { value: new THREE.Vector3() }, uJigAt: { value: new THREE.Vector2() }, uFlow: { value: new THREE.Vector3() }, uTime: { value: 0 }, uRimColor: shared.uRimColor });
+  m.defines = { ...(m.defines || {}), ['K_' + kind.toUpperCase()]: 1 }; if (face) m.defines.FACE = 1; if (metalA) m.defines.METAL_A = 1;
+  m.customProgramCacheKey = () => kind + (face ? 'F' : '') + (metalA ? 'M' : '');
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 _zone; attribute vec3 _strand; varying vec3 vZone; varying vec3 vRest; varying vec3 vStrand; varying vec2 vPuv;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone=_zone*vec3(.05,.05,1.); vRest=position; vPuv=uv; vStrand=vec3(0.);\n#ifdef K_HAIR\nvec3 st=_strand;\n#ifdef USE_SKINNING\nst=(skinMatrix*vec4(st,0.)).xyz;\n#endif\nvStrand=(modelViewMatrix*vec4(st,0.)).xyz;\n#endif');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 _zone; attribute vec3 _strand; uniform vec3 uJig; uniform vec2 uJigAt; uniform vec3 uFlow; uniform float uTime;\nfloat lobe(vec2 p){ float r=dot(p,p); return r<1.?(1.-r)*(1.-r):0.; } varying vec3 vZone; varying vec3 vRest; varying vec3 vStrand; varying vec2 vPuv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone=_zone*vec3(.05,.05,1.); vRest=position; vPuv=uv; vStrand=vec3(0.);\n#ifndef K_HAIR\nif(uJigAt.x>0.){ vec2 jy=vec2(position.x,(position.y-uJigAt.y)/.088); transformed+=uJig*(lobe(vec2((jy.x-uJigAt.x)/.088,jy.y))+lobe(vec2((jy.x+uJigAt.x)/.088,jy.y)))*smoothstep(0.,.06,position.z); }\n#else\nfloat hw=clamp(_zone.x,0.,1.); transformed+=hw*(uFlow*(.75+.5*sin(uv.x*3.7))+vec3(sin(uTime*2.1+uv.x*5.3),.35*sin(uTime*2.7+uv.x*3.1),.6*sin(uTime*1.7+uv.x*4.1))*.0016);\nvec3 st=_strand;\n#ifdef USE_SKINNING\nst=(skinMatrix*vec4(st,0.)).xyz;\n#endif\nvStrand=(modelViewMatrix*vec4(st,0.)).xyz;\n#endif');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PARS)
       .replace('#include <color_fragment>', `#include <color_fragment>
   float faceA=0.; vec4 fx=vec4(0.); vec3 c0=diffuseColor.rgb;
 #ifdef K_HAIR
-  float sn=vn(vec2(vPuv.x*9.,vPuv.y*1.5)), sn2=vn(vec2(vPuv.x*26.+3.,vPuv.y*2.));
-  c0=mix(c0*mix(vec3(.66,.6,.74),vec3(1.),.35),c0,smoothstep(.0,.42,vPuv.y)); c0=mix(c0,uA,smoothstep(.45,1.,vPuv.y)*.75); c0*=.9+.13*sn+.07*sn2;
+  float sn=vn(vec2(vPuv.x*9.,vPuv.y*1.5)), sn2=vn(vec2(vPuv.x*26.+3.,vPuv.y*2.)), sf=clamp(1.5-fwidth(vPuv.x)*60.,0.,1.), sn3=mix(.5,vn(vec2(vPuv.x*70.+9.,vPuv.y*2.5)),sf);
+  c0=mix(c0*mix(vec3(.66,.6,.74),vec3(1.),.35),c0,smoothstep(.0,.42,vPuv.y)); c0=mix(c0,uA,smoothstep(.45,1.,vPuv.y)*.75); c0*=.86+.13*sn+.07*sn2+.1*sn3;
 #else
   c0=fabric(c0,clothUv());
   c0=mix(c0,uA,aa(vZone.x)); c0=mix(c0,uB,aa(vZone.y));
@@ -66,12 +66,13 @@ export function toon({ kind = 'cloth', color = '#ffffff', a = '#ffffff', b = '#f
 #endif
   float ao=mix(1.,vZone.z,uAoAmt); vec3 hue=c0/max(max(c0.r,c0.g),max(c0.b,.02)); c0*=mix(uShade*mix(vec3(1.),hue,.55),vec3(1.),smoothstep(.05,.92,ao));
   diffuseColor.rgb=c0;`)
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n#ifdef METAL_A\n{ float ma=aa(vZone.x)*(1.-aa(vZone.y)); metalnessFactor=mix(metalnessFactor,uMetalA.x,ma); roughnessFactor=mix(roughnessFactor,uMetalA.y,ma); }\n#endif')
       .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(/float dotNL = saturate\( dot\( geometryNormal, directLight\.direction \) \);\s*vec3 irradiance = dotNL \* directLight\.color;/, LIGHT(kind === 'skin')))
       .replace('#include <opaque_fragment>', `
   vec3 Vv=normalize(vViewPosition); float fr=pow(1.-saturate(dot(normal,Vv)),2.6); vec3 upV=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);
   outgoingLight+=mix(diffuseColor.rgb,uRimColor,.55)*fr*uRim*(.55+.45*dot(normal,upV))*ao;
 #ifdef K_HAIR
-  { vec3 T=normalize(vStrand+normal*(.16*(sn-.5)+.1*(sn2-.5))); vec3 Lh=normalize(upV*1.15+Vv*.8+vec3(-.12,0.,0.)); vec3 H=normalize(Lh+Vv);
+  { vec3 T=normalize(vStrand+normal*(.16*(sn-.5)+.1*(sn2-.5)+.12*(sn3-.5))); vec3 Lh=normalize(upV*1.15+Vv*.8+vec3(-.12,0.,0.)); vec3 H=normalize(Lh+Vv);
     float s1=dot(normalize(T-normal*.1),H), s2=dot(normalize(T+normal*.12),H);
     float k1=pow(max(0.,1.-s1*s1),70.), k2=pow(max(0.,1.-s2*s2),22.); float fc=smoothstep(.0,.5,dot(normal,Lh));
     outgoingLight+=(k1*.62*(.45+.55*sn)*mix(uA,vec3(1.),.72)+k2*.2*uA)*fc*ao; }

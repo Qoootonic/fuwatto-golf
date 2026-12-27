@@ -20,8 +20,12 @@ export function makeHair(b, G) {
     const chain = (id, pts) => pts.slice(0, -1).map((p, i) => { springs[id + (i + 1)] = { pos: p, parent: i ? id + i : 'head', tail: pts[i + 1] }; return id + (i + 1); });
     // 毛束。pts: 制御点, w: 幅, th: 厚み, o.bones: 揺れ骨
     function lock(pts, w, th, o = {}) {
+      if (o.fine !== false && w > 0.0115) { // 細い毛束を両脇と上に添えて、毛先を割る
+        const L = o.blunt ? 0 : 1, n = pts.length, sub1 = (sd, lift, k, cut) => { const q = pts.map((p, i) => { const t = i / (n - 1), a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], ax = o.axis ? o.axis(p, t) : [0, Math.min(p[1], C[1]), C[2]], up = norm(sub(p, ax)), s = norm(cross(norm(sub(b, a)), up)); return add(add(p, s, sd * w * (0.35 + 0.65 * ss(0, 0.7, t))), up, lift * th * ss(0, 0.3, t) * (L ? 1 - 0.35 * t : 1 - ss(0.75, 1, t))); }); if (L) q[n - 1] = add(q[n - 2], sub(q[n - 1], q[n - 2]), cut); lock(q, w * k, th * 0.62, { ...o, fine: false, ring: 6, seg: Math.max(9, Math.round((o.seg ?? 16) * 0.7)), root: 0.5 }); };
+        sub1(0.62, 0.3, 0.3, 0.86 + 0.24 * R()); sub1(-0.62, 0.3, 0.3, 0.86 + 0.24 * R()); sub1((R() - 0.5) * 0.7, 0.72, 0.26, 0.78 + 0.2 * R()); if (L) w *= 0.88;
+      }
       const n = pts.length, ts = [0]; for (let i = 1; i < n; i++) ts.push(ts[i - 1] + Math.max(1e-4, Math.pow(len(...sub(pts[i], pts[i - 1])), 0.75)));
-      const f = [0, 1, 2].map((q) => spline(ts, pts.map((p) => p[q]))), T = ts[n - 1], seg = o.seg ?? 16, ring = o.ring ?? 10;
+      const f = [0, 1, 2].map((q) => spline(ts, pts.map((p) => p[q]))), T = ts[n - 1], seg = o.seg ?? 16, ring = o.ring ?? 14;
       const base = V.length / 3, v0 = R() * 7, ridge = o.ridge ?? 0.16, ph = R() * 6;
       let ps = null; const tw = o.twist ?? 0;
       for (let i = 0; i <= seg; i++) {
@@ -34,11 +38,11 @@ export function makeHair(b, G) {
         const rw = w * (o.prof ? o.prof(t) : tip * mix(o.root ?? 0.55, 1, ss(0, 0.32, t))), rt = th * (o.prof ? o.prof(t) : tip * mix(0.7, 1, ss(0, 0.3, t)));
         const e = Math.max(rw, 2e-4), et = Math.max(rt, 1.5e-4);
         for (let j = 0; j <= ring; j++) {
-          const a = (j / ring) * 2 * Math.PI, ca = Math.cos(a), sa = Math.sin(a), rd = 1 + (sa > 0 ? ridge * Math.cos(ca * 5.5 + ph) * sa : 0);
+          const a = (j / ring) * 2 * Math.PI, ca = Math.cos(a), sa = Math.sin(a), rd = 1 + (sa > 0 ? ridge * (Math.cos(ca * 5.5 + ph) * 0.75 + Math.cos(ca * 13 + ph * 2) * 0.45) * sa : 0);
           const p = add(add(P, sd, e * ca), out, (sa > 0 ? et * sa * rd : et * 0.45 * sa) - e * e * ca * ca * (o.curl ?? 5) * 0.5);
           V.push(...p); uv.push(v0 + ((1 - ca) / 2) * w * 40 + (sa < 0 ? 3 : 0), t); St.push(...tg);
           const m = {}; if (o.bones) { let left = 1; const bs = o.bones; for (let q = bs.length - 1; q >= 0; q--) { const s = springs[bs[q]], u = o.bt ? o.bt(t) : t, a0 = q / bs.length, g = q === 0 ? ss(0, 0.08, u - (o.b0 ?? 0)) : ss(a0 - 0.12, a0 + 0.12, u); const ww = left * g; if (ww > 0.001) m[bs[q]] = ww; left -= ww; } if (left > 0.001) m.head = left; } else m.head = 1;
-          W.push(m); Z.push([0.05, 0.05, clamp((o.ao ?? 1) * mix(o.ao0 ?? 0.75, 1, ss(0, 0.4, t)) * (sa < -0.1 ? 0.62 : 1), 0, 1)]);
+          W.push(m); Z.push([0.05 * (o.blunt ? 0 : t * t), 0.05, clamp((o.ao ?? 1) * mix(o.ao0 ?? 0.75, 1, ss(0, 0.4, t)) * (sa < -0.1 ? 0.62 : 1), 0, 1)]);
           Hp.push(...(o.hat ? o.hat(p) : squash(p)));
           if (i && j) { const x = base + (i - 1) * (ring + 1) + j - 1, y = base + i * (ring + 1) + j - 1; I.push(x, y, y + 1, x, y + 1, x + 1); }
         }
@@ -54,7 +58,7 @@ export function makeHair(b, G) {
       const nu = 56, nv = 14, base = V.length / 3;
       for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
         const az = (i / nu) * 2 * Math.PI - Math.PI, el = mix(Math.PI / 2, line(az), j / nv), p = surf(az, el, off * (j === nv ? 0.1 : 1)), d = dir(az, el);
-        V.push(...p); uv.push(i * 0.35, j / nv); const q = surf(az, el - 0.03, off); St.push(...norm(sub(q, p))); W.push({ head: 1 }); Z.push([0.05, 0.05, o.ao ?? 0.72]); Hp.push(...squash(p));
+        V.push(...p); uv.push(i * 0.35, 0.3 + (0.14 * j) / nv); const q = surf(az, el - 0.03, off); St.push(...norm(sub(q, p))); W.push({ head: 1 }); Z.push([0, 0.05, o.ao ?? 0.72]); Hp.push(...squash(p));
         if (i && j) { const x = base + (j - 1) * (nu + 1) + i - 1, y = base + j * (nu + 1) + i - 1; I.push(x, y, y + 1, x, y + 1, x + 1); }
       }
     }
@@ -108,7 +112,7 @@ export function makeHair(b, G) {
       h.capMesh(faceLine(40, -8, -34), 0.011);
       const root = surf(180 * D, 34 * D, 0.012);
       // 結び目へ集まる束
-      for (let i = 0; i < 17; i++) { const az = mix(62, 298, i / 16), low = Math.abs(az - 180) < 70, e0 = low ? -36 : mix(-14, 28, ss(80, 118, Math.abs(az - 180))); const a = surf(az * D, e0 * D, 0.004), tgt = add(root, [Math.sin(az * D) * 0.013, -Math.cos((az - 180) * D) * 0.013, 0.004]); const m1 = [0, 1, 2].map((q) => mix(a[q], tgt[q], 0.33)), m2 = [0, 1, 2].map((q) => mix(a[q], tgt[q], 0.7)); const pj = (p, o) => { const v = sub(p, C), l = len(...v), az2 = Math.atan2(v[0], v[2]), el2 = Math.asin(v[1] / l); return surf(az2, el2, o); }; h.lock([a, pj(m1, 0.0135), pj(m2, 0.014), tgt], 0.0225, 0.0075, { blunt: true, root: 0.9, seg: 12, ao: 0.95 }); }
+      for (let i = 0; i < 17; i++) { const az = mix(62, 298, i / 16), low = Math.abs(az - 180) < 70, e0 = low ? -36 : mix(-14, 28, ss(80, 118, Math.abs(az - 180))); const a = surf(az * D, e0 * D, 0.004), tgt = add(root, [Math.sin(az * D) * 0.013, -Math.cos((az - 180) * D) * 0.013, 0.004]); const m1 = [0, 1, 2].map((q) => mix(a[q], tgt[q], 0.33)), m2 = [0, 1, 2].map((q) => mix(a[q], tgt[q], 0.7)); const pj = (p, o) => { const v = sub(p, C), l = len(...v), az2 = Math.atan2(v[0], v[2]), el2 = Math.asin(v[1] / l); return surf(az2, el2, o); }; h.lock([a, pj(m1, 0.0135), pj(m2, 0.014), tgt], 0.0225, 0.0075, { blunt: true, root: 0.3, seg: 14, ao: 0.95 }); }
       const T = [root, add(root, [0, 0.012, -0.045]), add(root, [0.004, -0.045, -0.088]), add(root, [0.008, -0.14, -0.1]), add(root, [0.01, -0.235, -0.085]), add(root, [0.006, -0.32, -0.06])];
       const B = h.chain('hairTail', [T[1], T[2], T[3], T[4], T[5]]);
       const drop = (p) => [p[0], p[1] - 0.052, p[2] - 0.004];

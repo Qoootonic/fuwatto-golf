@@ -4,7 +4,7 @@ import { makeStage } from './core/stage.js';
 import { loadClubHeads, BASE } from './core/loader.js';
 import { Character, ExternalCharacter } from './core/character.js';
 import { CLUBS } from './core/clubspec.js';
-import { CHARACTERS, SLOTS, items, PATTERNED } from './core/catalog.js';
+import { CHARACTERS, SLOTS, items, isSwim, PATTERNED } from './core/catalog.js';
 import { checkClub } from './core/check.js';
 import { makeUI } from './ui/ui.js';
 
@@ -47,7 +47,7 @@ class App {
   jump(q) { this.setMode('swing'); this.setClub(q.id); this.playing = false; this.t = q.shaft.hit ? q.shaft.t : q.arm.t; this.ui.draw(); }
   async runCheck() { const c = this.active; this.busy = true; const out = []; for (const id in CLUBS) { const g = checkClub(c, id); let r, n = 0; while (!(r = g.next()).done) if (++n % 4 === 0) { const e = $('chk'); if (e) e.textContent = `${CLUBS[id].label}を調べています… ${Math.round(r.value * 100)}%`; await new Promise((k) => setTimeout(k)); } out.push(r.value); } out.who = c.name; this.report = out; this.busy = false; for (const k of this.chars) { k.setClub(this.club, this.clubColors[this.club]); k.mode = this.mode; } }
   showBones(v) { this.bonesOn = v; for (const c of this.chars) { if (c.sk) { c.sk.removeFromParent(); c.sk = null; } if (v) { c.sk = new THREE.SkeletonHelper(c.h.model); c.sk.material.depthTest = false; c.sk.material.linewidth = 2; this.stage.scene.add(c.sk); } } }
-  random(c) { const hsl = (h, s, l) => '#' + new THREE.Color().setHSL(((h % 1) + 1) % 1, s, l).getHexString(), R = Math.random, h = R(), base = [hsl(h, 0.85, 0.55), hsl(h + 0.5, 0.8, 0.58), '#ffffff', hsl(h, 0.65, 0.3), hsl(h + 0.08, 0.9, 0.72)], pick = (a) => a[(R() * a.length) | 0]; for (const s in SLOTS) { const ids = Object.keys(items(s, c.gender)); if (SLOTS[s].none && s !== 'socks' && s !== 'glove' && R() < 0.4) { c.outfit[s] = null; continue; } const m = pick(base), a = pick(base.filter((x) => x !== m)); c.outfit[s] = { id: pick(ids), c: s === 'hair' ? hsl(R(), 0.75, 0.6) : s === 'socks' || s === 'glove' ? '#ffffff' : m, a: s === 'hair' ? hsl(R(), 0.9, 0.8) : a, b: pick(base), p: PATTERNED.includes(s) && R() < 0.35 ? pick(['stripe', 'check', 'argyle', 'dot', 'gingham']) : 'none', p1: a, p2: '#ffffff' }; } c.outfit.extra = pick(base); c.presetName = null; c.refresh(); }
+  random(c) { const hsl = (h, s, l) => '#' + new THREE.Color().setHSL(((h % 1) + 1) % 1, s, l).getHexString(), R = Math.random, h = R(), base = [hsl(h, 0.85, 0.55), hsl(h + 0.5, 0.8, 0.58), '#ffffff', hsl(h, 0.65, 0.3), hsl(h + 0.08, 0.9, 0.72)], pick = (a) => a[(R() * a.length) | 0]; for (const s in SLOTS) { const ids = Object.keys(items(s, c.gender)).filter((i) => !isSwim(i)); if (SLOTS[s].none === true && s !== 'socks' && s !== 'glove' && R() < 0.4) { c.outfit[s] = null; continue; } const m = pick(base), a = pick(base.filter((x) => x !== m)); c.outfit[s] = { id: pick(ids), c: s === 'hair' ? hsl(R(), 0.75, 0.6) : s === 'socks' || s === 'glove' ? '#ffffff' : m, a: s === 'hair' ? hsl(R(), 0.9, 0.8) : a, b: pick(base), p: PATTERNED.includes(s) && R() < 0.35 ? pick(['stripe', 'check', 'argyle', 'dot', 'gingham']) : 'none', p1: a, p2: '#ffffff' }; } c.outfit.extra = pick(base); c.presetName = null; c.refresh(); }
   // ── カメラ ──
   layout() {
     const w = innerWidth, h = innerHeight, p = $('panel').getBoundingClientRect(), side = p.width < w * 0.8; this.renderer.setSize(w, h, false); this.cam.aspect = w / h;
@@ -55,7 +55,7 @@ class App {
   }
   dist(H, W) { const f = this.free, t = Math.tan((this.cam.fov * Math.PI) / 360); return Math.max((H / 2 / t) * (innerHeight / f.h), (W / 2 / t) * (innerHeight / f.w)); }
   camTo(k, now) {
-    const c = this.active, P = c.h.p, x = c.root.position.x, sw = this.mode === 'swing', both = this.who === 'both', v = new THREE.Vector3(), H = both ? Math.max(...this.chars.map((q) => q.h.p.head.y)) : P.head.y; let tgt, dir, d;
+    const c = this.active, P = Object.fromEntries(['head', 'leftHand'].map((b) => [b, c.h.p[b].clone().multiplyScalar(c.scale)])), x = c.root.position.x, sw = this.mode === 'swing', both = this.who === 'both', v = new THREE.Vector3(), H = both ? Math.max(...this.chars.map((q) => q.h.p.head.y * q.scale)) : P.head.y; let tgt, dir, d;
     if (k === 'face') { tgt = v.copy(P.head).add(new THREE.Vector3(x, 0.09, 0)); dir = new THREE.Vector3(0.22, 0.03, 1).applyQuaternion(c.h.q.head); d = this.dist(0.5, 0.42); }
     else if (k === 'hand') { tgt = v.copy(P.leftHand).add(new THREE.Vector3(x, -0.04, 0)); dir = new THREE.Vector3(0.35, 0.25, 1); d = this.dist(0.42, 0.42); }
     else if (k === 'head') { const o = c.club.getObjectByName('head'); tgt = o.getWorldPosition(v.clone()); tgt.y += 0.04; dir = new THREE.Vector3(0.7, 0.6, 1); d = this.dist(0.34, 0.34); }
@@ -72,7 +72,7 @@ class App {
   }
   props(c) { // ボールとティー
     const sw = this.mode === 'swing', { ball, tee } = c.props, S = c.sw.setup(this.club, CLUBS[this.club]), sp = S.spec, ti = c.sw.impact(this.club, sp), b = S.ball, u = c.t - ti; ball.visible = sw; tee.visible = sw && sp.tee > 0; if (!sw) return;
-    ball.position.set(b.x, sp.tee + 0.0225, b.z); tee.scale.y = sp.tee + 0.004; tee.position.set(b.x, (sp.tee + 0.004) / 2, b.z);
+    ball.scale.setScalar(1 / c.scale); ball.position.set(b.x, sp.tee + 0.0225 / c.scale, b.z); tee.scale.y = sp.tee + 0.004; tee.position.set(b.x, (sp.tee + 0.004) / 2, b.z);
     if (u > 0) { if (sp.clip === 'putt') ball.position.x += Math.min(1.9, 1.9 * (1 - Math.exp(-u * 1.5))); else { ball.position.x += u * 38; ball.position.y += u * (this.club === 'iron' ? 17 : 10) - 4.9 * u * u; ball.visible = u < 1.2; } }
   }
 }

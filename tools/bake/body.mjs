@@ -49,7 +49,9 @@ export function makeBody(gender) {
   const neck = (x, y, z, off = 0) => neckL(x, y, z, off);
   const foot = (() => {
     const a = J.leftFoot, t = J.leftToes, h = ellipsoid([a[0], 0.03, a[2] - 0.022], [0.028, 0.03, 0.032]), m = capsule([a[0], 0.045, a[2] + 0.02], [t[0], 0.022, t[2] + 0.02], 0.027, 0.02);
-    return (x, y, z) => smin(h(Math.abs(x), y, z), m(Math.abs(x), y, z), 0.03);
+    const kk = F ? 1 : 1.17, tq = [[-0.017, 0.045, 0.0118], [0.0, 0.049, 0.0088], [0.0125, 0.044, 0.0082], [0.0235, 0.036, 0.0078], [0.0325, 0.026, 0.0072]].map(([dx, dz, r]) => capsule([t[0] + (dx - 0.004) * kk, r * 1.15 * kk + 0.004, t[2] - 0.006], [t[0] + dx * kk, r * kk + 0.003, t[2] + dz * kk], r * 1.1 * kk, r * kk));
+    const ball = ellipsoid([t[0] + 0.004, 0.022, t[2] + 0.002], [0.037 * kk, 0.019 * kk, 0.034 * kk]);
+    return (x, y, z) => { const a2 = Math.abs(x); let d = smin(smin(h(a2, y, z), m(a2, y, z), 0.03), ball(a2, y, z), 0.02), q = 9; for (const c of tq) q = Math.min(q, c(a2, y, z)); return smin(d, q, 0.006); };
   })();
 
   // ── 手 ──
@@ -162,9 +164,10 @@ export function makeBody(gender) {
     const rest = 1 - wa;
     if (rest > 1e-4) {
       // 脚
-      const ly = J.leftUpperLeg[1], wl = o.noLeg ? 0 : ss(ly + 0.05, ly - 0.085, y) * (o.skirt ? 0.88 : 1);
+      const ly = J.leftUpperLeg[1], mid = o.skirt ? 1 : mix(mix(mix(0.62, 0.12, ss(-0.075, 0.01, z)), 1, ss(0.004, 0.075, a)), 1, ss(crotch - 0.006, crotch - 0.07, y)); // 股の中心は腰についていく
+      const wl = o.noLeg ? 0 : ss(ly + 0.05, ly - 0.085, y) * (o.skirt ? 0.88 : 1) * mid;
       if (wl > 0) {
-        const lw = o.skirt ? 0.11 : mix(0.0015, 0.035, ss(crotch - 0.03, crotch + 0.05, y)), l = ss(-lw, lw, x), ky = J.leftLowerLeg[1], ay = J.leftFoot[1];
+        const lw = o.skirt ? 0.11 : mix(o.soft ?? 0.0015, 0.055, ss(crotch - 0.045, crotch + 0.02, y)), l = ss(-lw, lw, x), ky = J.leftLowerLeg[1], ay = J.leftFoot[1];
         for (const [sd, k2] of [['left', l], ['right', 1 - l]]) {
           const wk = ss(ky + 0.055, ky - 0.055, y), wf = o.shoe ? ss(ay + 0.085, ay + 0.03, y) : ss(ay + 0.035, ay - 0.012, y), wt = ss(J.leftToes[2] - 0.022, J.leftToes[2] + 0.016, z);
           const g = rest * wl * k2;

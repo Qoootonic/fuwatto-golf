@@ -32,3 +32,5 @@ table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #body td button { white-space: nowrap; }
 @media (min-width: 760px) and (max-width: 1180px) and (min-height: 521px) { #cams { top: calc(env(safe-area-inset-top) + 68px); left: 14px; right: auto; flex-direction: column; } #info { top: 124px; } }
+.slide{margin:2px 0}.slide>div{display:flex;justify-content:space-between;font-size:14px}.slide output{font-weight:800;color:var(--main);font-variant-numeric:tabular-nums}.slide input{height:38px}
+@media(max-width:400px){#tabs{padding:0 6px 8px;gap:2px}#tabs button{font-size:13px}}

@@ -19,12 +19,12 @@ function context(g) {
   const b = makeBody(g), G = makeGarments(b), list = {}, { S, J, cy } = b;
   const inner = (x, y, z) => { // インナー（常に着ている下着代わりのタンクトップ＋短パン）
     const a = Math.abs(x), hem = b.crotch - 0.055; return Math.max(hem - y, y - G.cut(z) + 0.075, a - J.leftUpperArm[0] + 0.03); };
-  list.body = { name: 'body', f: b.skin, bounds: { min: [-0.62, 0.05, -0.2], max: [0.62, cy - 0.02, 0.2] }, keep: (x, y, z) => b.armT(x, y, z) < b.armLen + 0.006 || Math.abs(x) < J.leftHand[0] - 0.06, sink: (x, y, z) => 0.0011 * Math.max(ss(cy - 0.038, cy - 0.031, y) * (Math.abs(x) < 0.1 ? 1 : 0), ss(b.armLen - 0.015, b.armLen - 0.009, b.armT(x, y, z)) * (b.arm(x, y, z) < 0.03 ? 1 : 0)), zone: (x, y, z) => [inner(x, y, z), 0.05] };
+  list.body = { name: 'body', f: b.skin, bounds: { min: [-0.62, -0.01, -0.2], max: [0.62, cy - 0.02, 0.2] }, keep: (x, y, z) => b.armT(x, y, z) < b.armLen + 0.006 || Math.abs(x) < J.leftHand[0] - 0.06, sink: (x, y, z) => 0.0011 * Math.max(ss(cy - 0.038, cy - 0.031, y) * (Math.abs(x) < 0.1 ? 1 : 0), ss(b.armLen - 0.015, b.armLen - 0.009, b.armT(x, y, z)) * (b.arm(x, y, z) < 0.03 ? 1 : 0)), zone: (x, y, z) => { const i = inner(x, y, z); return [Math.max(i, G.yB - y), Math.max(i, y - G.yB)]; } };
   list.hand = { name: 'hand', f: b.skin, bounds: { min: [J.leftHand[0] - 0.03, J.leftHand[1] - 0.2 * S.hand, -0.11], max: [J.leftHand[0] + 0.19 * S.hand, J.leftHand[1] + 0.05, 0.12] }, keep: (x, y, z) => b.armT(x, y, z) > b.armLen - 0.012, res: 0.0014, error: 0.00016, mirror: true };
   list.head = { name: 'head', f: b.skin, bounds: { min: [-0.12, cy - 0.05, -0.13], max: [0.12, cy + S.headH + 0.02, 0.12] }, keep: (x, y) => y > cy - 0.034, res: 0.0021, error: 0.00012 };
   for (const p of G.parts) { list[p.name] = p; for (const s of p.sub || []) list[s.name] = { ...s, w: { noLeg: true, ...s.w }, collar: true }; }
   for (const n of b.F ? ['hair_long', 'hair_pony', 'hair_bob', 'hair_wave'] : ['hair_short', 'hair_center', 'hair_tied']) list[n] = { name: n, hair: true };
-  return (ctx[g] = { b, G, list, covers: G.parts.filter((p) => !p.name.startsWith('hat') && p.name !== 'buckle' && !p.name.startsWith('socks')) });
+  return (ctx[g] = { b, G, list, covers: G.parts.filter((p) => !p.noCover && !p.name.startsWith('hat') && p.name !== 'buckle' && !p.name.startsWith('socks')) });
 }
 
 function splitUV(m, uv) { // 布の柄: 部位ごとの展開と継ぎ目の複製
@@ -53,7 +53,7 @@ function build(g, name) {
   for (let i = 0; i < nv; i++) {
     const q = at(i), n = [m.normal[i * 3], m.normal[i * 3 + 1], m.normal[i * 3 + 2]]; let o = 0;
     for (const [h, w] of [[0.006, 0.5], [0.014, 0.8], [0.03, 1], [0.06, 0.9]]) o += w * Math.max(0, h - scene(...add(q, n, h))) / h;
-    const z = m.zone ? m.zone[i] : p.zone ? p.zone(...q) : [0.05, 0.05]; zone.push([z[0], z[1], Math.max(name.startsWith('bottom') ? 0.6 : 0.15, 1 - o * (name.startsWith('bottom') ? 0.26 : name === 'head' && q[2] > 0.05 && q[1] > c.b.cy ? 0.2 : 0.42))]);
+    const z = m.zone ? m.zone[i] : p.zone ? p.zone(...q) : [0.05, 0.05]; const zc = (v) => Math.max(-0.015, Math.min(0.015, v)); zone.push([zc(z[0]), zc(z[1]), Math.max(name.startsWith('bottom') ? 0.6 : 0.15, 1 - o * (name.startsWith('bottom') ? 0.26 : name === 'head' && q[2] > 0.05 && q[1] > c.b.cy ? 0.2 : 0.42))]);
     if (g !== 'clubs') {
       weights.push(p.w?.head ? { head: 1 } : c.b.weights(...q, p.w)); let bits = 0;
       if (!p.w?.head) c.covers.forEach((k, j) => { if (k.name === p.name || k.name === p.name.split('__')[0]) return; const f = k.cover || k.f; if (f && f(...q) < -0.0016 && f(...add(q, n, 0.0)) < -0.0016 && inside(k, q, c)) bits |= 1 << j; });
