@@ -10,7 +10,7 @@ import { Face, FACE_RECT } from './face.js';
 import { toon, setPattern } from './materials.js';
 import { buildClub } from './clubs.js';
 import { CLUBS } from './clubspec.js';
-import { loadBuiltin, loadPart, gltf } from './loader.js';
+import { loadBuiltin, loadPart, gltf, hasClub, loadClub } from './loader.js';
 import { autoRig } from './autorig.js';
 import { CHARACTERS, FRINGE_OF, tidy } from './catalog.js';
 import { faceParams } from './looks.js';
@@ -23,7 +23,8 @@ class Base {
   bind(h) { this.scale = 1; this.h = h; this.sw = new Swinger(h); this.root.add(h.root); }
   setClub(id, colors) {
     if (this.club) { this.club.removeFromParent(); this.club.userData.dispose(); }
-    this.clubId = id; this.club = buildClub(id, this.heads, colors, this.sw.setup(id, CLUBS[id]).spec.L); this.club.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+    this.clubId = id; const ok = hasClub(id, this.heads); this.club = buildClub(ok ? id : CLUBS[id].base, this.heads, ok ? colors : {}, this.sw.setup(id, CLUBS[id]).spec.L); if (!ok) loadClub(id, this.heads).then((k) => k && this.clubId === id && this.club && this.setClub(id, colors)); // 形を読む間は、もとのクラブを持つ
+    this.club.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
     const m = this.sw.mount(id, CLUBS[id]); this.club.position.copy(m.p); this.club.quaternion.copy(m.q);
     this.h.socket.left.add(this.club); // 左手の骨に付ける
   }

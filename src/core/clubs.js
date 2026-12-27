@@ -48,7 +48,7 @@ export function buildClub(id, heads, colors = {}, len = CLUBS[id].L) {
   // ヘッド（地面基準で作った形をライ角だけ傾けて取り付け）
   const H = new THREE.Group(); H.name = 'head'; H.position.y = -spec.L; H.rotation.x = Math.PI / 2 - lie; g.add(H);
   const put = (n2, mat) => { const geo = heads[n2]; if (!geo) return null; const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; m.name = n2; H.add(m); return m; };
-  if (X) { for (const [n2, o] of X.parts) { const { glow, ...q } = o; for (const k of ['color', 'a', 'b']) if (q[k]?.[0] === '$') q[k] = C[q[k].slice(1)]; const m = put(n2, toon(q)); if (glow && m) { m.material.emissive.set('#ff7a1a'); m.material.emissiveIntensity = glow; } } }
+  if (X) { for (const [n2, o] of X.parts) { const { glow, glowColor, ...q } = o; for (const k of ['color', 'a', 'b']) if (q[k]?.[0] === '$') q[k] = C[q[k].slice(1)]; const m = put(n2, toon(q)); if (glow && m) { m.material.emissive.set(glowColor ? q.color : '#ff7a1a'); m.material.emissiveIntensity = glow; } } }
   else if (id === 'driver') { put('driver', toon({ kind: 'plastic', color: C.head, a: C.metal, b: C.trim, studio: true, metalA: [0.95, 0.36] })); put('driver_grooves', toon({ kind: 'plastic', color: '#ffffff' })); }
   else if (id === 'iron') { put('iron', toon({ kind: 'metal', color: C.head, a: C.trim, gloss: 0.13 })); put('iron_field', toon({ kind: 'metal', color: C.head, b: '#565d6b', gloss: 0.5 })); }
   else if (id === 'putter') { put('putter', toon({ kind: 'metal', color: C.head, a: '#ffffff', b: C.trim, gloss: 0.34 })); put('putter_field', toon({ kind: 'metal', color: C.head, b: '#8f897c', gloss: 0.45 })); }

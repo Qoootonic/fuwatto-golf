@@ -3,6 +3,7 @@
 //  colors: 試着室で変えられる色 { 名前: [表示名, 色] }。下の parts から '$名前' で使う
 //  parts : [形の名前, 材質の設定]。a / b は形についている 1 つめ・2 つめの模様の色
 //  shaft : しま模様の 2 色（上の色, 下の色）と、しまの細かさ
+import { SPECIALS2 } from './specials2.js';
 const METAL = '#dfe3ea';
 export const SPECIALS = {
   kujira: {
@@ -36,3 +37,4 @@ export const SPECIALS = {
     parts: [['hiyoko_blade', { kind: 'metal', color: METAL, gloss: 0.28 }], ['putter_field', { kind: 'metal', color: METAL, b: '#8f97a6', gloss: 0.45 }], ['hiyoko_body', { kind: 'plastic', color: '$main', b: '#ff8a2b', gloss: 0.6 }], ['hiyoko_shell', { kind: 'plastic', color: '$shell', gloss: 0.42 }], ['hiyoko_eye', { kind: 'plastic', color: '#1b2338', a: '#ffffff', gloss: 0.08 }], ['hiyoko_cheek', { kind: 'cloth', color: '#ff9a8a', gloss: 0.7 }], ['hiyoko_beak', { kind: 'plastic', color: '$beak', b: '#c65a10', gloss: 0.35 }]],
   },
 };
+Object.assign(SPECIALS, SPECIALS2);

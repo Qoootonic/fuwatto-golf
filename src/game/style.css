@@ -82,3 +82,11 @@
 .goalt{display:none}.topb{position:absolute;display:none}.topv .topb{display:grid;gap:6px;left:calc(10px + env(safe-area-inset-left));top:calc(196px + env(safe-area-inset-top))}.topb button{min-width:52px;height:44px;border-radius:13px;background:#12408fcc;color:#fff;font-weight:800;font-size:12.5px;padding:0 9px}.topb button:nth-child(-n+2){font-size:21px}.goalt{justify-self:center;background:#0f2f6ce0;border-radius:14px;padding:6px 14px 7px;font-size:13px;text-align:center;line-height:1.4;white-space:nowrap}.goalt b{font-size:18px;color:#8fe3ff}.goalt small{display:block;font-size:12px;opacity:.92}.aim .goalt:not(:empty){display:block}.topv .riv,.topv~.cad{display:none}
 @media(max-height:520px) and (orientation:landscape){.topv .topb{grid-auto-flow:column;top:auto;bottom:calc(112px + env(safe-area-inset-bottom))}.topb button{height:38px}}
 body:has(.s-caddies) .cad{top:calc(10px + env(safe-area-inset-top))}
+
+/* ── クラブの一覧・お店の仲間分け ── */
+.club .cn{background:none;color:inherit;border:0;padding:0 2px;min-height:44px;font:inherit}.tabs button small{font-size:11px;color:var(--sub);margin-left:4px}.tabs [aria-pressed=true] small{color:inherit}
+.cgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.cgrid button{display:grid;justify-items:center;align-content:center;gap:1px;min-height:84px;border-radius:15px;background:#fff;box-shadow:inset 0 0 0 1.5px var(--line);padding:5px 3px;text-align:center;color:var(--ink)}.cgrid i{font-style:normal;font-weight:900;font-size:22px;color:var(--main);line-height:36px}.cgrid img{height:44px;width:auto;margin:-4px 0}.cgrid b{font-size:12px;line-height:1.25}.cgrid small{font-size:12px;color:var(--sub)}.cgrid .sp{background:#fff8e2}.cgrid [aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--main)}
+@media(min-width:820px){.cgrid{grid-template-columns:repeat(6,1fr)}}
+body:has(.s-clubsel) .cad,body:has(.s-menu) .cad{display:none}.club.sp .cn b{white-space:nowrap}
+.s-shop .tabs{display:grid;grid-template-columns:repeat(5,1fr);position:sticky;top:-12px;z-index:2;background:#fff;padding:6px 0;overflow:visible}.s-shop .tabs button{padding:3px 2px;min-height:46px;line-height:1.25}.s-shop .tabs small{display:block;margin:0}
+@media(max-width:819px){.sm .club.sp .cn b{font-size:11.5px;letter-spacing:-.03em}}

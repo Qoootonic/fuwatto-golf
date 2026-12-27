@@ -8,6 +8,7 @@ import { makeBody } from './body.mjs';
 import { makeGarments, normals } from './garments.mjs';
 import { makeHair } from './hair.mjs';
 import { clubParts } from './clubs.mjs';
+import { specialParts2 } from './specials2.mjs';
 import { meshSDF } from './mesher.mjs';
 import { ellipsoid, smax, smin, norm, cross, add, ss, len } from './sdf.mjs';
 
@@ -15,7 +16,7 @@ const ROOT = new URL('../../', import.meta.url).pathname, CACHE = ROOT + 'node_m
 const ctx = {};
 function context(g) {
   if (ctx[g]) return ctx[g];
-  if (g === 'clubs') return (ctx[g] = { list: Object.fromEntries(clubParts().map((p) => [p.name, p])) });
+  if (g === 'clubs') return (ctx[g] = { list: Object.fromEntries([...clubParts(), ...specialParts2()].map((p) => [p.name, p])) });
   const b = makeBody(g), G = makeGarments(b), list = {}, { S, J, cy } = b;
   const inner = (x, y, z) => { // インナー（常に着ている下着代わりのタンクトップ＋短パン）
     const a = Math.abs(x), hem = b.crotch - 0.055; return Math.max(hem - y, y - G.cut(z) + 0.075, a - J.leftUpperArm[0] + 0.03); };
@@ -102,7 +103,9 @@ if (!isMainThread) {
     const c = context(g), parts = Object.keys(c.list).flatMap((n) => deserialize(readFileSync(`${CACHE}${g}.${n}.bin`)));
     const springs = {}; for (const p of parts) for (const k in p.springs || {}) springs[p.name + '.' + k] = { ...p.springs[k], parent: p.springs[k].parent === 'head' ? 'head' : p.name + '.' + p.springs[k].parent };
     for (const p of parts) if (p.springs) p.weights = p.weights.map((w) => Object.fromEntries(Object.entries(w).map(([k, v]) => [k === 'head' ? k : p.name + '.' + k, v])));
-if (g === 'clubs') { await writeGLB(`${ROOT}public/models/clubs.glb`, { parts, springs, extras: { lie: LIE } }); continue; }
+if (g === 'clubs') { // 特別なクラブ（その 2）は 1 本ずつ別のファイル
+      const own = (p) => c.list[p.name].file, ids = [...new Set(parts.map(own).filter(Boolean))], dir = `${ROOT}public/models/clubs/`; mkdirSync(dir, { recursive: true }); await writeGLB(`${ROOT}public/models/clubs.glb`, { parts: parts.filter((p) => !own(p)), springs, extras: { lie: LIE } }); let sum = 0, big = 0;
+      for (const i of ids) { const r = await writeGLB(`${dir}${i}.glb`, { parts: parts.filter((p) => own(p) === i), quiet: true }); sum += r.bytes; big = Math.max(big, r.tris); } console.log(`clubs/: ${ids.length} 本 ${(sum / 1048576).toFixed(1)} MB（いちばん細かいもので ${big} 三角形）`); continue; }
     // 体と骨は _core.glb、服や髪は 1 品ずつ別のファイル。使うものだけ読み込める
     const dir = `${ROOT}public/models/${g}/`, base = (p) => p.name.split('__')[0], CORE = /^(body|hand|head|buckle)$/, names = [...new Set(parts.map(base).filter((n) => !CORE.test(n)))], common = { rig: c.b.rig, springs };
     mkdirSync(dir, { recursive: true }); for (const f of readdirSync(dir)) if (/\.glb$/.test(f) && f !== '_core.glb' && !names.includes(f.slice(0, -4))) rmSync(dir + f);

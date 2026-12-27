@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { SPECIALS } from './specials.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 export const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 export const BASE = import.meta.env?.BASE_URL ?? './';
@@ -26,3 +27,6 @@ export async function loadBuiltin(name, onProgress) {
   return { scene: g.scene, meshes, extras };
 }
 let clubs; export const loadClubHeads = () => (clubs ??= loadBuiltin('clubs').then(({ meshes, extras }) => ({ heads: Object.fromEntries(Object.entries(meshes).map(([k, m]) => [k, m.geometry])), extras })).catch((e) => { clubs = null; throw e; }));
+// 特別なクラブ（その 2）の形。使うときに 1 本だけ読み、heads に足す
+const got = {}; export const hasClub = (id, heads) => { const X = SPECIALS[id]; return !X?.file || X.parts.every(([n]) => n in heads); };
+export const loadClub = (id, heads) => { const X = SPECIALS[id]; if (hasClub(id, heads)) return Promise.resolve(true); return (got[id] ??= loadBuiltin('clubs/' + X.file).then(({ meshes }) => { for (const k in meshes) heads[k] = meshes[k].geometry; return true; }).catch((e) => { delete got[id]; console.error(e); return false; })); };

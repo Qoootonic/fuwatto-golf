@@ -6,7 +6,9 @@
 //  special: 名前つきの特別なクラブ。専用の形（model … core/specials.js）と説明を持ち、price（コイン）でお店に並ぶ。買うとバッグに入る
 //    自動では選ばれない（パターだけは、バッグに入れるとふつうのパターの代わりになる）
 //    wood: ウッドの仲間 / width: ナイスの幅の倍率 / miss: ずれたときの曲がりの倍率 / rough: ラフでの負けにくさ / sand: 砂で出る飛距離の割合
+//    物理に効くくせ（wind cut skip hop run cup guide coin）と、あとから足した 43 本は clubs2.js
 //    sound: 打ったときに重なる音（audio.js） / fx: ナイスショットの線と火花の色
+import { CLUBS2 } from './clubs2.js';
 const wood = (c, t) => ({ head: c, trim: t }), iron = (t) => ({ trim: t });
 export const CLUB_LIST = [
   { id: 'rocket', name: 'ロケットウッド', short: 'ロケ', model: 'rocket', wood: true, yd: 258, launch: 12.5, spin: 0.62, width: 0.6, miss: 1.5, special: true, price: 1200, sound: 'rocket', fx: ['#ff7a22', '#ffd840', '#ff4b45', '#ffffff'], note: 'いちばん遠くへ飛ぶ。タイミングはきびしく、ずれると大きく曲がる' },
@@ -29,6 +31,10 @@ export const CLUB_LIST = [
   { id: 'sw', name: 'サンドウェッジ', short: 'SW', model: 'iron', yd: 62, launch: 43, spin: 1.4, sand: 0.92, colors: iron('#ff4f5e') },
   { id: 'pt', name: 'パター', short: 'PT', model: 'putter', putter: true },
   { id: 'hiyoko', name: 'ひよこパター', short: 'ひよこ', model: 'hiyoko', putter: true, width: 1.3, miss: 0.4, special: true, price: 900, sound: 'hiyoko', fx: ['#ffe04a', '#ffffff', '#ff8a2b', '#fff6c9'], note: 'まっすぐ転がりやすい。タイミングがずれても、左右のぶれが小さい' },
+  ...CLUBS2,
 ];
+// お店とバッグの仲間分け
+export const typeOf = (c) => c.type || (c.putter ? 'p' : c.wood || ['driver', 'fuwa'].includes(c.model) ? 'w' : c.yd > 105 ? 'i' : 'g');
+export const TYPES = { w: 'ウッド', i: 'アイアン', g: 'ウェッジ', p: 'パター' }, BAG_MAX = 8; // バッグに入る特別なクラブの数
 export const CLUB = Object.fromEntries(CLUB_LIST.map((c) => [c.id, c]));
 export const PUTT_RANGES = [5, 10, 20, 35, 60]; // パターの目盛り（ヤード）。距離に合うものを自動で選ぶ
