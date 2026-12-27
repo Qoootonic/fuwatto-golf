@@ -6,7 +6,11 @@ import { Character, ExternalCharacter } from './core/character.js';
 import { CLUBS } from './core/clubspec.js';
 import { CHARACTERS, SLOTS, items, isSwim, PATTERNED } from './core/catalog.js';
 import { checkClub } from './core/check.js';
-import { FACES } from './core/shape.js';
+import { FACES, PARTS, MARKS, LIPS, SHADOWS } from './core/looks.js';
+import { Roster, snapshot, clean } from './core/roster.js';
+import { SKINS, FRINGE } from './core/catalog.js';
+import { PATTERNS as PATTERNS_FOR } from './core/materials.js';
+import { SHAPE } from './core/shape.js';
 import { makeUI } from './ui/ui.js';
 
 const $ = (i) => document.getElementById(i), msg = (t, k) => { $('loadmsg').textContent = t; if (k != null) $('bar').style.width = k * 100 + '%'; };
@@ -18,13 +22,13 @@ class App {
     r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.shadowMap.enabled = true; r.toneMapping = THREE.NoToneMapping;
     this.stage = makeStage(r); this.cam = new THREE.PerspectiveCamera(24, 1, 0.05, 80); this.cam.position.set(0.5, 1.25, 6);
     const c = (this.ctl = new OrbitControls(this.cam, canvas)); c.enableDamping = true; c.dampingFactor = 0.1; c.minDistance = 0.35; c.maxDistance = 18; c.maxPolarAngle = Math.PI * 0.56; c.target.set(0, 0.9, 0); c.addEventListener('start', () => (this.fly = null));
-    this.club = 'driver'; this.clubColors = {}; this.mode = 'idle'; this.t = 0; this.playing = false; this.speed = 1; this.loop = true; this.who = 'both'; this.chars = [];
+    this.club = 'driver'; this.clubColors = {}; this.roster = new Roster(); this.mix = new Set(['hair', 'face', 'skin', 'wear', 'acc']); this.mode = 'idle'; this.t = 0; this.playing = false; this.speed = 1; this.loop = true; this.who = 'both'; this.chars = [];
     const prog = {}, on = (k) => (e) => { prog[k] = e.total ? e.loaded / e.total : Math.min(0.95, e.loaded / 4.8e6); msg('キャラを準備しています…', (0.1 + ((prog.mina || 0) + (prog.ren || 0)) * 0.42)); };
     msg('クラブを準備しています…', 0.05); const { heads } = await loadClubHeads(); this.heads = heads;
     for (const ch of await Promise.all(Object.keys(CHARACTERS).map((id) => Character.load(id, heads, on(id))))) this.add(ch);
     await this.loadConfigured();
-    this.active = this.chars[0]; this.ui = makeUI(this); this.place(); this.layout(); this.camTo('front', true);
-    addEventListener('resize', () => this.layout()); new ResizeObserver(() => this.layout()).observe($('panel'));
+    this.restore(); this.active = this.chars[0]; this.ui = makeUI(this); this.place(); this.layout(); this.camTo('front', true);
+    addEventListener('resize', () => this.layout()); setInterval(() => document.visibilityState === 'visible' && this.keep(), 3000); addEventListener('pagehide', () => this.keep()); document.addEventListener('visibilitychange', () => this.keep()); new ResizeObserver(() => this.layout()).observe($('panel'));
     this.clock = performance.now(); this.renderer.setAnimationLoop(() => this.frame()); $('load').classList.add('off');
   }
   // public/models/characters.json に書いたモデルを差し替え・追加で読む
@@ -48,7 +52,41 @@ class App {
   jump(q) { this.setMode('swing'); this.setClub(q.id); this.playing = false; this.t = q.shaft.hit ? q.shaft.t : q.arm.t; this.ui.draw(); }
   async runCheck() { const c = this.active; this.busy = true; const out = []; for (const id in CLUBS) { const g = checkClub(c, id); let r, n = 0; while (!(r = g.next()).done) if (++n % 4 === 0) { const e = $('chk'); if (e) e.textContent = `${CLUBS[id].label}を調べています… ${Math.round(r.value * 100)}%`; await new Promise((k) => setTimeout(k)); } out.push(r.value); } out.who = c.name; this.report = out; this.busy = false; for (const k of this.chars) { k.setClub(this.club, this.clubColors[this.club]); k.mode = this.mode; } }
   showBones(v) { this.bonesOn = v; for (const c of this.chars) { if (c.sk) { c.sk.removeFromParent(); c.sk = null; } if (v) { c.sk = new THREE.SkeletonHelper(c.h.model); c.sk.material.depthTest = false; c.sk.material.linewidth = 2; this.stage.scene.add(c.sk); } } }
-  random(c) { const hsl = (h, s, l) => '#' + new THREE.Color().setHSL(((h % 1) + 1) % 1, s, l).getHexString(), R = Math.random, h = R(), base = [hsl(h, 0.85, 0.55), hsl(h + 0.5, 0.8, 0.58), '#ffffff', hsl(h, 0.65, 0.3), hsl(h + 0.08, 0.9, 0.72)], pick = (a) => a[(R() * a.length) | 0]; for (const s in SLOTS) { const ids = Object.keys(items(s, c.gender)).filter((i) => !isSwim(i)); if (SLOTS[s].none === true && s !== 'socks' && s !== 'glove' && R() < 0.4) { c.outfit[s] = null; continue; } const m = pick(base), a = pick(base.filter((x) => x !== m)); c.outfit[s] = { id: pick(ids), c: s === 'hair' ? hsl(R(), 0.75, 0.6) : s === 'socks' || s === 'glove' ? '#ffffff' : m, a: s === 'hair' ? hsl(R(), 0.9, 0.8) : a, b: pick(base), p: PATTERNED.includes(s) && R() < 0.35 ? pick(['stripe', 'check', 'argyle', 'dot', 'gingham']) : 'none', p1: a, p2: '#ffffff' }; } c.outfit.extra = pick(base); c.look.face = pick(Object.keys(FACES)); c.presetName = null; c.refresh(); }
+  // ── キャラ作り ──
+  push(c) { const h = (c.undoList ??= []); h.push(snapshot(c)); if (h.length > 30) h.shift(); }
+  undo(c) { const d = c.undoList?.pop(); if (d) c.apply(d); return !!d; }
+  fresh(c) { const p = Object.values(c.def.presets)[0]; return { outfit: p, look: { eye: c.def.eye, skin: c.def.skin, face: 'std', parts: {} }, shape: {} }; }
+  openChar(e) { const c = this.chars.find((q) => q.id === e.base); if (!c) return; this.push(c); c.apply(e); c.saveId = e.id; c.saveName = e.name; this.setWho(c.id); }
+  saveChar(c, fresh) { const name = (c.saveName || '').trim() || `${c.name}${this.roster.list.length + 1}`; const e = this.roster.put({ ...snapshot(c), id: fresh ? undefined : c.saveId, name, thumb: this.thumb(c) }); c.saveId = e.id; c.saveName = name; return this.roster.ok ? `「${name}」を保存しました` : `「${name}」を一覧に入れましたが、この端末には残せません。下の「控えを作る」で文字を控えてください`; }
+  thumb(c) { // 顔まわりを小さな絵にする
+    const V = this.chars.map((q) => q.root.visible), m = c.mode, cam = new THREE.PerspectiveCamera(20, this.cam.aspect, 0.05, 60), cv = document.createElement('canvas'), S = 132; try {
+      this.chars.forEach((q) => (q.root.visible = q === c)); c.mode = 'idle'; c.update(0); c.root.updateMatrixWorld(true); const h = c.h.p.head.clone().multiplyScalar(c.scale); h.x += c.root.position.x; const land = innerWidth > innerHeight, d = 1.75 * (land ? 1 : innerHeight / innerWidth);
+      cam.position.set(h.x + d * 0.2, h.y + 0.05, h.z + d); cam.lookAt(h.x, h.y + 0.04, h.z); this.renderer.render(this.stage.scene, cam); const q = this.renderer.domElement, s = Math.min(q.width, q.height); cv.width = cv.height = S; cv.getContext('2d').drawImage(q, (q.width - s) / 2, (q.height - s) / 2, s, s, 0, 0, S, S); return cv.toDataURL('image/jpeg', 0.82);
+    } catch { return ''; } finally { this.chars.forEach((q, i) => (q.root.visible = V[i])); c.mode = m; }
+  }
+  // 作りかけも覚えておく
+  keep() { try { localStorage.setItem('fuwatto-golf.draft.v1', JSON.stringify(this.chars.filter((c) => c.builtin).map((c) => ({ ...snapshot(c), saveId: c.saveId, saveName: c.saveName, presetName: c.presetName })))); } catch { /* 残せない環境では何もしない */ } }
+  restore() { try { for (const d of JSON.parse(localStorage.getItem('fuwatto-golf.draft.v1') || '[]')) { const c = this.chars.find((q) => q.id === d.base && q.builtin), k = c && clean(d); if (!k) continue; c.apply(k); c.saveId = d.saveId; c.saveName = typeof d.saveName === 'string' ? d.saveName.slice(0, 12) : ''; c.presetName = d.presetName; } } catch { /* 壊れていれば最初の姿で始める */ } }
+  random(c) {
+    this.push(c); const R = Math.random, pick = (a) => a[(R() * a.length) | 0], has = (k) => this.mix.has(k), O = c.outfit, F = c.gender === 'female', hsl = (h, s, l) => '#' + new THREE.Color().setHSL(((h % 1) + 1) % 1, s, l).getHexString();
+    // 配色は、合う組み合わせから選ぶか、色相をずらして作る
+    const SETS = [['#ffffff', '#1f74ff', '#ff4f5e', '#1c2140'], ['#fff6ea', '#d62d5b', '#ffc2d1', '#5a2338'], ['#23c4b2', '#ffffff', '#ffd23c', '#12514d'], ['#f3e6cc', '#1b8a6f', '#c49a5a', '#3f2a20'], ['#1c2140', '#46d5ff', '#ffffff', '#5a6bb0'], ['#9b5de5', '#ffffff', '#ffd166', '#3a2470'], ['#ff8a2b', '#fff7ea', '#24408f', '#7a3512'], ['#ffd1e3', '#8a6cf0', '#ffffff', '#473a86'], ['#e6e9f2', '#3b3f52', '#ff6a5c', '#20242f'], ['#8fd14f', '#ffffff', '#2f6b3a', '#ffe066'], ['#7cc8ff', '#ffffff', '#ffb3c8', '#2f5fae'], ['#a8643c', '#f7ead6', '#6b8f71', '#3a2a22']];
+    const h = R(), pal = R() < 0.7 ? pick(SETS) : [hsl(h, 0.8, 0.58), '#ffffff', hsl(h + pick([0.08, 0.5, 0.33]), 0.85, 0.62), hsl(h, 0.55, 0.26)], pats = Object.keys(PATTERNS_FOR).filter((k) => k !== 'none');
+    const part = (s, id) => { const m = pick(pal), rest = pal.filter((x) => x !== m), a = pick(rest), on = PATTERNED.includes(s) && R() < 0.32; return { id, c: m, a, b: pick(rest), p: on ? pick(pats) : 'none', p1: a, p2: pick(rest), ps: pick([0.5, 1, 1, 2]) }; };
+    const hatNo = R() < 0.4;
+    for (const s in SLOTS) {
+      if (!has(s === 'hair' ? 'hair' : s === 'acc' || s === 'hat' ? 'acc' : 'wear')) continue; const ids = Object.keys(items(s, c.gender)).filter((i) => !isSwim(i));
+      if (s === 'hair') { const n = R() < 0.55, k = n ? pick(['#2b2436', '#4a3026', '#7a4a35', '#b5793f', '#ffcf4a', '#e8ecf5', '#8d2f2a']) : hsl(R(), 0.75, 0.6); O.hair = { ...part(s, pick(ids)), c: k, a: '#' + new THREE.Color(k).lerp(new THREE.Color(n ? '#ffe2b8' : '#ffffff'), 0.45).getHexString(), p: 'none' }; if (F) O.fringe = pick(Object.keys(FRINGE)); continue; }
+      if ((s === 'hat' && hatNo) || (s === 'outer' && R() < 0.5) || (s === 'acc' && R() < 0.6) || (s === 'socks' && R() < 0.1)) { O[s] = null; continue; }
+      const q = part(s, pick(ids)); if (s === 'socks' || s === 'glove') q.c = '#ffffff'; O[s] = q;
+    }
+    if (O.top && O.outer && O.top.p !== 'none' && O.outer.p !== 'none') O.top.p = 'none'; if (O.bottom && (O.outer?.p ?? 'none') !== 'none') O.bottom.p = 'none'; // 柄どうしを重ねない
+    if (has('wear') || has('hair')) O.extra = pick(pal);
+    if (has('face')) { const P = {}; for (const k in PARTS) if (R() < 0.6) P[k] = pick(Object.keys(PARTS[k].items).filter((q) => !(k === 'brows' && q === 'none'))); if (R() < 0.7) delete P.pupil; const u = () => Math.round((R() * 1.6 - 0.8) * 10) / 10, marks = Object.keys(MARKS).filter((k) => (/stubble|goatee/.test(k) ? !F && R() < 0.12 : R() < 0.09)), eye = hsl(R(), 0.6 + R() * 0.3, 0.38 + R() * 0.16); c.look = { ...c.look, face: pick(Object.keys(FACES)), parts: P, marks, eye, eyeL: R() < 0.07 ? hsl(R(), 0.8, 0.48) : null, size: u(), gap: u(), high: u(), blush: Math.round(R() * 14) / 10, lip: F && R() < 0.4 ? pick(Object.values(LIPS)) : null, shadow: F && R() < 0.3 ? pick(Object.values(SHADOWS)) : null }; }
+    if (has('skin')) c.look.skin = pick(Object.values(SKINS));
+    c.presetName = null; c.saveId = null; c.saveName = '';
+    if (has('body')) { const G = SHAPE[c.gender], u = (k) => Math.round((R() + R() - 1) * k * 20) / 20; c.setShape({ height: Math.round(G.base + (R() + R() - 1) * (G.height[1] - G.base)), build: u(0.9), waist: u(0.8), arms: u(0.5), legs: u(0.5) }); } else c.refresh();
+  }
   // ── カメラ ──
   layout() {
     const w = innerWidth, h = innerHeight, p = $('panel').getBoundingClientRect(), side = p.width < w * 0.8; this.renderer.setSize(w, h, false); this.cam.aspect = w / h;

@@ -23,8 +23,8 @@ function context(g) {
   list.hand = { name: 'hand', f: b.skin, bounds: { min: [J.leftHand[0] - 0.03, J.leftHand[1] - 0.2 * S.hand, -0.11], max: [J.leftHand[0] + 0.19 * S.hand, J.leftHand[1] + 0.05, 0.12] }, keep: (x, y, z) => b.armT(x, y, z) > b.armLen - 0.012, res: 0.0014, error: 0.00016, mirror: true };
   list.head = { name: 'head', f: b.skin, bounds: { min: [-0.12, cy - 0.05, -0.13], max: [0.12, cy + S.headH + 0.02, 0.12] }, keep: (x, y) => y > cy - 0.034, res: 0.0021, error: 0.00012 };
   for (const p of G.parts) { list[p.name] = p; for (const s of p.sub || []) list[s.name] = { ...s, w: { noLeg: true, ...s.w }, collar: true }; }
-  for (const n of b.F ? ['hair_long', 'hair_pony', 'hair_bob', 'hair_wave'] : ['hair_short', 'hair_center', 'hair_tied']) list[n] = { name: n, hair: true };
-  return (ctx[g] = { b, G, list, covers: G.parts.filter((p) => !p.noCover && !p.name.startsWith('hat') && p.name !== 'buckle' && !p.name.startsWith('socks')) });
+  for (const n of b.F ? ['long', 'pony', 'bob', 'wave', 'twin', 'braid', 'bun', 'short'].map((q) => 'hair_' + q).concat(['sweep', 'sweepr', 'full', 'thin', 'part', 'none'].map((q) => 'hairf_' + q)) : ['short', 'center', 'tied', 'wolf', 'buzz', 'curl'].map((q) => 'hair_' + q)) list[n] = { name: n, hair: true };
+  return (ctx[g] = { b, G, list, covers: G.parts.filter((p) => !p.noCover && !/^(hat|acc)/.test(p.name) && p.name !== 'buckle' && !p.name.startsWith('socks')) });
 }
 
 function splitUV(m, uv) { // 布の柄: 部位ごとの展開と継ぎ目の複製
@@ -44,7 +44,7 @@ function build(g, name) {
   if (p.uv && !p.mesh) m = splitUV(m, p.uv);
   const nv = m.position.length / 3, at = (i) => [m.position[i * 3], m.position[i * 3 + 1], m.position[i * 3 + 2]];
   // 陰（簡易アンビエントオクルージョン）
-  const scene = g === 'clubs' || p.name.startsWith('hat') ? p.f : (x, y, z) => { let d = c.b.skin(x, y, z); if (p.f) d = Math.min(d, p.f(x, y, z)); return d; };
+  const scene = g === 'clubs' || /^(hat|acc)/.test(p.name) ? p.f : (x, y, z) => { let d = c.b.skin(x, y, z); if (p.f) d = Math.min(d, p.f(x, y, z)); return d; };
   const zone = [], weights = [], cover = [];
   if (name === 'head') for (let i = 0; i < nv; i++) { // 顔の正面は法線を丸くならし、あごや口元に影が落ちないアニメ調の陰影にする
     const q = at(i), h = c.b.hk, w = 0.82 * ss(0.03, 0.062, q[2]) * ss(0.088, 0.066, Math.abs(q[0])) * ss(c.b.cy - 0.006, c.b.cy + 0.012, q[1]);
@@ -56,7 +56,7 @@ function build(g, name) {
     const z = m.zone ? m.zone[i] : p.zone ? p.zone(...q) : [0.05, 0.05]; const zc = (v) => Math.max(-0.015, Math.min(0.015, v)); zone.push([zc(z[0]), zc(z[1]), Math.max(name.startsWith('bottom') ? 0.6 : 0.15, 1 - o * (name.startsWith('bottom') ? 0.26 : name === 'head' && q[2] > 0.05 && q[1] > c.b.cy ? 0.2 : 0.42))]);
     if (g !== 'clubs') {
       weights.push(p.w?.head ? { head: 1 } : c.b.weights(...q, p.w)); let bits = 0;
-      if (!p.w?.head) c.covers.forEach((k, j) => { if (k.name === p.name || k.name === p.name.split('__')[0]) return; const f = k.cover || k.f; if (f && f(...q) < -0.0016 && f(...add(q, n, 0.0)) < -0.0016 && inside(k, q, c)) bits |= 1 << j; });
+      if (!p.w?.head && p.name !== 'buckle') c.covers.forEach((k, j) => { if (k.name === p.name || k.name === p.name.split('__')[0]) return; const f = k.cover || k.f; if (f && f(...q) < -0.0016 && f(...add(q, n, 0.0)) < -0.0016 && inside(k, q, c)) bits |= 1 << j; });
       cover.push(bits);
     }
   }
@@ -73,7 +73,7 @@ function mirror(m) {
   const n = m.index.length; for (let t = 0; t < n; t += 3) m.index.push(m.index[t] + nv, m.index[t + 2] + nv, m.index[t + 1] + nv);
 }
 function ties(h) { // 髪ゴム（ふわっとしたシュシュ）
-  return h.extra.map((e) => {
+  const all = h.extra.map((e) => {
     const n = e.n, a = norm(cross(n, [1, 0, 0])), b = cross(n, a), V = [], I = [], uv = [], nu = 60, nv = 12, R = e.r;
     for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = (i / nu) * 2 * Math.PI, v = (j / nv) * 2 * Math.PI, puff = 1 + 0.2 * Math.sin(u * 11) + 0.08 * Math.sin(u * 17 + v), r = R * 0.52 * puff, c = add([0, 0, 0], a, Math.cos(u)), dir = c.map((q, k) => q + b[k] * Math.sin(u)); const p = add(add(e.pos, dir, R + r * Math.cos(v)), n, r * 0.95 * Math.sin(v)); V.push(...p); uv.push(u * 0.02, v * 0.01); if (i && j) { const x = (i - 1) * (nv + 1) + j - 1, y = i * (nv + 1) + j - 1; I.push(x, y + 1, y, x, x + 1, y + 1); } }
     const N = normals(V, I, (p) => p.map((q) => Math.round(q * 1e5)).join()), k = V.length / 3; const hat = []; for (let i = 0; i < k; i++) hat.push(...e.drop([V[i * 3], V[i * 3 + 1], V[i * 3 + 2]]));
@@ -81,6 +81,9 @@ function ties(h) { // 髪ゴム（ふわっとしたシュシュ）
     const c0 = [V[0] - e.pos[0], V[1] - e.pos[1], V[2] - e.pos[2]]; if (c0[0] * N[0] + c0[1] * N[1] + c0[2] * N[2] < 0) { for (let i = 0; i < N.length; i++) N[i] *= -1; for (let t = 0; t < I.length; t += 3) [I[t + 1], I[t + 2]] = [I[t + 2], I[t + 1]]; }
     return { name: h.name + '__tie', position: V, normal: N, index: I, uv, hat, weights: Array(k).fill({ head: 1 }), zone: Array(k).fill([0.05, 0.05, 1]), cover: Array(k).fill(0) };
   });
+  if (all.length < 2) return all; const m = all[0]; // 左右 2 つの髪ゴムは 1 つの部品にまとめる
+  for (const q of all.slice(1)) { const o = m.position.length / 3; for (const k of ['position', 'normal', 'uv', 'hat', 'weights', 'zone', 'cover']) m[k] = m[k].concat(q[k]); m.index = m.index.concat(q.index.map((i) => i + o)); }
+  return [m];
 }
 
 if (!isMainThread) {

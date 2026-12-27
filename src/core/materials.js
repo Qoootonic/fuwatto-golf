@@ -4,7 +4,8 @@
 // を足したもの。
 import * as THREE from 'three';
 
-export const PATTERNS = { none: '無地', stripe: 'ボーダー', pin: 'ピンストライプ', check: 'タータン', gingham: 'ギンガム', argyle: 'アーガイル', dot: 'ドット', star: '星', camo: 'もこもこ迷彩' };
+export const PATTERNS = { none: '無地', stripe: 'ボーダー', pin: 'ピンストライプ', check: 'タータン', gingham: 'ギンガム', argyle: 'アーガイル', dot: 'ドット', star: '星', camo: 'もこもこ迷彩', grad: 'グラデーション', heart: 'ハート', flower: '花', sakura: '桜', leaf: 'リーフ', wave: '波', hound: '千鳥格子', leopard: 'ヒョウ柄', diag: 'ななめ縞', wide: '太ボーダー', tri: '三角', cross: 'クロス', drop: 'しずく', half: '左右切り替え' };
+export const TWO = ['check', 'argyle', 'camo', 'flower', 'sakura', 'leaf', 'leopard', 'tri']; // 柄の色を 2 つ使うもの
 const PID = Object.fromEntries(Object.keys(PATTERNS).map((k, i) => [k, i]));
 
 export const shared = { env: null, studio: null, uTime: { value: 0 }, uRimColor: { value: new THREE.Color('#dff1ff') } };
@@ -12,7 +13,7 @@ export const shared = { env: null, studio: null, uTime: { value: 0 }, uRimColor:
 const PARS = /* glsl */ `
 varying vec3 vZone; varying vec3 vRest; varying vec3 vStrand; varying vec2 vPuv;
 uniform vec3 uA; uniform vec3 uB; uniform vec3 uPat; uniform vec3 uPat2; uniform int uPid; uniform float uPscale; uniform float uRim; uniform vec3 uShade; uniform vec3 uRimColor; uniform float uAoAmt;
-uniform sampler2D uFace; uniform vec4 uFaceRect; uniform vec4 uArm; uniform vec2 uMetalA; uniform vec4 uJoint; uniform float uNavel; uniform float uBare;
+uniform sampler2D uFace; uniform vec4 uFaceRect; uniform vec4 uArm; uniform vec2 uMetalA; uniform vec4 uJoint; uniform float uNavel; uniform vec2 uGrad; uniform float uBare;
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
 float vn3(vec3 p){ return (vn(p.xy)+vn(p.yz+17.3)+vn(p.zx+41.7))/3.; }
@@ -30,6 +31,19 @@ vec3 fabric(vec3 base, vec2 p){
   if(uPid==5){ vec2 g=q*vec2(1.,.62); f=fract(g)-.5; float d=(abs(f.x)+abs(f.y)-.5); vec2 c=floor(g); vec3 o=mix(base,uPat,aa(d*.08)); vec2 k=fract(g+.5)-.5; float l=min(abs(abs(k.x)-abs(k.y)),1.); return mix(o,uPat2,aa((l-.03)*.05)*step(.0,fract(q.x*8.)-.25)); }
   if(uPid==6){ vec2 g=q*2.5; g.x*=1.; float r=floor(g.y); f=fract(vec2(g.x*0.8+mod(r,2.)*.5,g.y))-.5; f.x/=.8; return mix(base,uPat,aa((length(f)-.2)*.03)); }
   if(uPid==7){ vec2 g=q*1.; float r=floor(g.y); f=fract(vec2(g.x+mod(r,2.)*.5,g.y))-.5; float an=atan(f.x,f.y),s=6.28318/5.; float k=abs(mod(an+s*.5,s)-s*.5); float d=length(f)*(cos(k)+sin(k)*1.376)-.3; return mix(base,uPat,aa(d*.08)); }
+  if(uPid==9) return mix(base,uPat,smoothstep(uGrad.x,uGrad.y,vRest.y));
+  if(uPid==10){ vec2 g=q*2.; float r=floor(g.y); f=fract(vec2(g.x+mod(r,2.)*.5,g.y))-.5; vec2 h=vec2(abs(f.x),f.y+.02)*vec2(1.,1.)/.27; float a=atan(h.x,h.y)/3.14159; float v=length(h)-mix(.62,1.05,smoothstep(0.,.32,a))*mix(1.,1.12,smoothstep(.6,1.,a)); return mix(base,uPat,aa(v*.04)); }
+  if(uPid==11||uPid==12){ vec2 g=q*(uPid==11?1.:2.); float r=floor(g.y); f=fract(vec2(g.x+mod(r,2.)*.5,g.y))-.5; float an=atan(f.x,f.y)+floor(g.x)*.7*float(uPid==11), l=length(f), pk=abs(cos(an*2.5)); float R=uPid==11?.2+.17*pk:.16+.2*pow(pk,.6)-.09*smoothstep(.965,1.,pk); vec3 c=mix(base,uPat,aa((l-R)*.07)); return mix(c,uPat2,aa((l-(uPid==11?.1:.055))*.07)); }
+  if(uPid==13){ vec2 g=q*vec2(1.,.8); float r=floor(g.y); vec2 id=floor(vec2(g.x+mod(r,2.)*.5,g.y)); f=fract(vec2(g.x+mod(r,2.)*.5,g.y))-.5; float t=mod(id.x+id.y,2.)>.5?.8:-.7; f=mat2(cos(t),-sin(t),sin(t),cos(t))*f; float w=.17*(1.-pow(abs(f.y)/.46,2.)); float d=abs(f.x)-w; d=max(d,-(abs(fract((f.y+abs(f.x)*.9)*7.)-.5)-.1)*.12*step(.02,abs(f.x))); vec3 c=mix(base,mod(id.x,2.)>.5?uPat:uPat2,aa(d*.07)); return c; }
+  if(uPid==14){ float y=q.y*2.+.22*sin(q.x*6.28318); return mix(base,uPat,band(fract(y),.5,.2)); }
+  if(uPid==15){ f=fract(q*2.); vec2 k=floor(fract(q*2.)*2.); float s=step(.5,fract((f.x+f.y)*2.)); float v=k.x*k.y+(1.-k.x)*k.y*s+k.x*(1.-k.y)*s; return mix(base,uPat,v); }
+  if(uPid==16){ vec2 g=q*3.; vec2 i=floor(g); float d=9.,a=0.; vec2 b; for(int x=-1;x<2;x++)for(int y=-1;y<2;y++){ vec2 j=i+vec2(x,y), w=vec2(mod(j.x,uPscale>1.5?15.:uPscale<.8?60.:30.),j.y); vec2 o=j+.5+.32*sin(vec2(dot(w,vec2(12.7,31.1)),dot(w,vec2(26.9,18.3))))-g; float l=length(o); if(l<d){ d=l; b=w; a=atan(o.y,o.x);} } float rg=step(.18,fract(a/6.28318*2.+fract(sin(dot(b,vec2(3.1,7.7)))*43.)) ); vec3 c=mix(base,uPat2,aa((d-.3)*.03)); return mix(c,uPat,aa((abs(d-.33)-.085)*.03)*rg); }
+  if(uPid==17){ return mix(base,uPat,band(fract(q.x*2.+q.y*2.),.5,.2)); }
+  if(uPid==18){ return mix(base,uPat,band(fract(q.y*.75),.5,.25)); }
+  if(uPid==19){ vec2 g=q*2.; f=fract(g); vec2 i=floor(g); float d=abs(f.x-.5)-f.y*.5; return mix(mod(i.x+i.y,2.)>.5?uPat:uPat2,base,step(0.,d)); }
+  if(uPid==20){ vec2 g=q*2.; float r=floor(g.y); f=abs(fract(vec2(g.x+mod(r,2.)*.5,g.y))-.5); return mix(base,uPat,aa(min(max(f.x-.065,f.y-.23),max(f.y-.065,f.x-.23))*.04)); }
+  if(uPid==21){ vec2 g=q*2.; float r=floor(g.y); f=fract(vec2(g.x+mod(r,2.)*.5,g.y))-.5; f.y+=.08; float d=length(vec2(f.x*(1.+max(0.,f.y)*3.4),f.y*(f.y>0.?.62:1.)))-.19; return mix(base,uPat,aa(d*.04)); }
+  if(uPid==22) return mix(base,uPat,step(0.,vRest.x));
   float n=vn(q*2.2)+.5*vn(q*4.6+7.); vec3 c=mix(base,uPat,smoothstep(.74,.77,n)); return mix(c,uPat2,smoothstep(1.02,1.05,n));
 }`;
 
@@ -45,7 +59,7 @@ export function toon({ kind = 'cloth', color = '#ffffff', a = '#ffffff', b = '#f
   if (m.isMeshPhysicalMaterial) { m.clearcoat = 0.7; m.clearcoatRoughness = 0.18; }
   m.envMapIntensity = kind === 'metal' ? 1.1 : kind === 'plastic' || kind === 'shoe' ? 0.5 : 0.22;
   m.envMap = studio ? shared.studio : shared.env; if (studio && kind !== 'metal') m.envMapIntensity = 0.9;
-  const u = (m.userData.u = { uA: { value: new THREE.Color(a) }, uB: { value: new THREE.Color(b) }, uPat: { value: new THREE.Color('#fff') }, uPat2: { value: new THREE.Color('#fff') }, uPid: { value: 0 }, uPscale: { value: 1 }, uRim: { value: P[1] }, uShade: { value: new THREE.Color(P[2]) }, uAoAmt: { value: 1 }, uFace: { value: face }, uFaceRect: { value: new THREE.Vector4(...faceRect) }, uArm: { value: new THREE.Vector4() }, uMetalA: { value: new THREE.Vector2(...(metalA || [0, 0])) }, uJoint: { value: new THREE.Vector4() }, uNavel: { value: 0 }, uBare: { value: 0 }, uJig: { value: new THREE.Vector3() }, uJigAt: { value: new THREE.Vector2() }, uFlow: { value: new THREE.Vector3() }, uTime: { value: 0 }, uRimColor: shared.uRimColor });
+  const u = (m.userData.u = { uA: { value: new THREE.Color(a) }, uB: { value: new THREE.Color(b) }, uPat: { value: new THREE.Color('#fff') }, uPat2: { value: new THREE.Color('#fff') }, uPid: { value: 0 }, uPscale: { value: 1 }, uRim: { value: P[1] }, uShade: { value: new THREE.Color(P[2]) }, uAoAmt: { value: 1 }, uFace: { value: face }, uFaceRect: { value: new THREE.Vector4(...faceRect) }, uArm: { value: new THREE.Vector4() }, uMetalA: { value: new THREE.Vector2(...(metalA || [0, 0])) }, uJoint: { value: new THREE.Vector4() }, uNavel: { value: 0 }, uGrad: { value: new THREE.Vector2(0, 1) }, uBare: { value: 0 }, uJig: { value: new THREE.Vector3() }, uJigAt: { value: new THREE.Vector2() }, uFlow: { value: new THREE.Vector3() }, uTime: { value: 0 }, uRimColor: shared.uRimColor });
   m.defines = { ...(m.defines || {}), ['K_' + kind.toUpperCase()]: 1 }; if (kind === 'skin') m.defines.FACE_K = face ? '.35' : '1.'; if (face) m.defines.FACE = 1; if (metalA) m.defines.METAL_A = 1;
   m.customProgramCacheKey = () => kind + (face ? 'F' : '') + (metalA ? 'M' : '');
   m.onBeforeCompile = (s) => {
