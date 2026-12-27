@@ -1,6 +1,6 @@
 // 作ったキャラに付けられる声。ことばは定型文で、録音は public/audio/voice_c_<id>.mp3（npm run bake:voice で作る）
 // hello 選んだとき / start ラウンドの始まり / shot 打つとき / nice いい当たり / miss 当たりそこね / ob 池・OB / in カップイン / great バーディーより良い / sad ボギーより悪い / win 勝ち / lose 負け
-const KEYS = ['hello', 'start', 'shot', 'nice', 'miss', 'ob', 'in', 'great', 'sad', 'win', 'lose'];
+export const KEYS = ['hello', 'start', 'shot', 'nice', 'miss', 'ob', 'in', 'great', 'sad', 'win', 'lose'];
 const V = (id, group, name, note, ...t) => ({ id, group, name, note, lines: Object.fromEntries(KEYS.map((k, i) => [k, t[i]])) });
 export const VOICES = [
   V('genki', '女性', '元気な女性', '明るくて、はきはき', 'よろしくね！ いっしょに楽しもう！', 'がんばります！ 応援してね！', 'いっけー、飛んでけー！', 'やったね！ いい感じ！', 'ああっ、ずれちゃった！', 'うそーっ、やっちゃった…。', 'よしっ、入ったー！', 'すごいすごい！ 最高の気分！', 'うーん、くやしいなあ。', 'やったあ！ わたしの勝ちだよ！', '負けちゃった。つぎは勝つからね！'),

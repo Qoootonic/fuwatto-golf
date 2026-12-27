@@ -1,3 +1,4 @@
+import { STARTERS, clean } from '../core/roster.js';
 import { VOICES, VOICE } from '../core/voices.js';
 import { voiceIdOf, voiceTry, voiceStop } from '../core/voiceplay.js';
 import { SLOTS, items, canNone, SKINS, FRINGE, COLOR_LABEL, PATTERNED } from '../core/catalog.js';
@@ -18,7 +19,7 @@ const ICON = { play: '<svg viewBox="0 0 24 24"><path d="M7 4l14 8-14 8z"/></svg>
 
 export function makeUI(app) {
   let tab = 'chara', msg = '', armDel = null, slot = 'hair', colorKey = 'c';
-  const TABS = { chara: 'キャラ', wear: '服', face: '顔', body: '体型', act: 'アクション', club: 'クラブ', swing: 'スイング' };
+  const TABS = { chara: 'キャラ', wear: '服', face: '顔', body: '体型', act: '動き・声', club: 'クラブ', swing: 'スイング' };
   const seg = () => $('who').replaceChildren(...app.whoList().map(([k, l]) => el('button', { 'aria-pressed': app.who === k, onclick: () => { app.setWho(k); draw(); } }, l)));
   $('cams').replaceChildren(...Object.entries({ front: '正面', side: '横', back: '後ろ', face: '顔', hand: '手元' }).map(([k, l]) => el('button', { onclick: () => app.camTo(k) }, l)));
   $('fold').onclick = () => { $('panel').classList.toggle('shut'); app.layout(); };
@@ -32,8 +33,8 @@ export function makeUI(app) {
     const c = active(), R = app.roster, out = [...pick()];
     if (c.builtin) {
       const name = el('input', { type: 'text', id: 'cname', maxLength: 12, placeholder: '名前（12文字まで）', value: c.saveName || '', 'aria-label': 'キャラの名前', oninput: (e) => { c.saveName = e.target.value; } });
-      out.push(el('h2', {}, 'おまかせで作る'), el('div', { className: 'row' }, chip('おまかせ', false, () => { app.random(c); draw(); }, 'go'), chip('ひとつ戻す', false, () => { say(app.undo(c) ? '' : 'これ以上は戻せません'); }), chip('見本に戻す', false, () => { app.push(c); c.apply(app.fresh(c)); draw(); })),
-        el('p', { className: 'note' }, 'おまかせで変えるところ'), el('div', { className: 'row' }, ...Object.entries({ hair: '髪', face: '顔', skin: '肌', wear: '服', acc: '小物', body: '体型', act: 'アクション' }).map(([k, l]) => chip(l, app.mix.has(k), () => { app.mix.has(k) ? app.mix.delete(k) : app.mix.add(k); draw(); }))),
+      out.push(el('h2', {}, 'おまかせで作る'), el('div', { className: 'row' }, chip('おまかせ', false, () => { app.random(c); draw(); }, 'go'), chip('ひとつ戻す', false, () => { say(app.undo(c) ? '' : 'これ以上は戻せません'); }), chip('見本に戻す', false, () => { app.push(c); c.apply(app.fresh(c)); draw(); }), ...STARTERS.filter((e) => e.base === c.id && e.id !== c.id).map((e) => chip(`${e.name}の姿にする`, false, () => { app.push(c); c.apply(clean(e)); draw(); }))),
+        el('p', { className: 'note' }, 'おまかせで変えるところ'), el('div', { className: 'row' }, ...Object.entries({ hair: '髪', face: '顔', skin: '肌', wear: '服', acc: '小物', body: '体型', act: '動き' }).map(([k, l]) => chip(l, app.mix.has(k), () => { app.mix.has(k) ? app.mix.delete(k) : app.mix.add(k); draw(); }))),
         el('h2', {}, 'キャラとして保存'), el('div', { className: 'row' }, name, c.saveId && R.list.some((e) => e.id === c.saveId) ? chip('上書き', false, async () => say(await app.saveChar(c, false)), 'main') : null, chip('新しく保存', false, async () => say(await app.saveChar(c, true)), c.saveId ? '' : 'main')));
     }
     else {

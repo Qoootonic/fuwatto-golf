@@ -1,12 +1,12 @@
 // 作ったキャラの声を鳴らす。ゲームではゲームの音の仕組み（use で渡す）を、試着室では自分で用意した音の仕組みを使う
 import { VOICE, voiceDefault } from './voices.js';
-const BASE = import.meta.env.BASE_URL || './', have = new Map(); let ctx = null, out = null, src = null, seq = 0;
+const BASE = import.meta.env?.BASE_URL || './', have = new Map(); let ctx = null, out = null, src = null, seq = 0;
 export const voiceIdOf = (c) => (c?.voice === 'off' ? null : VOICE[c?.voice] ? c.voice : voiceDefault(c?.gender));
 export function useAudio(c, o) { ctx = c; out = o; have.clear(); }
 function own() { if (ctx) return; const C = window.AudioContext || window.webkitAudioContext; if (!C) return; try { ctx = new C(); out = ctx.destination; } catch { ctx = null; } }
 export function loadVoice(id) { // 新しく使った 3 人分だけを覚えておく
   if (!ctx || !VOICE[id]) return Promise.resolve(null); const o = have.get(id); if (o) { have.delete(id); have.set(id, o); return o.p; }
-  const q = { m: null, b: null }, c = ctx; q.p = Promise.all([fetch(`${BASE}audio/voice_c_${id}.json`).then((r) => (r.ok ? r.json() : null)), fetch(`${BASE}audio/voice_c_${id}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => b && new Promise((ok, ng) => c.decodeAudioData(b, ok, ng)))]).then(([m, b]) => { if (!m || !b) throw 0; q.m = m; q.b = b; return q; }).catch(() => { if (have.get(id) === q) have.delete(id); return null; });
+  const q = { m: null, b: null }, c = ctx; q.p = Promise.all([fetch(`${BASE}audio/voice_c_${id}.json`).then((r) => (r.ok ? r.json() : null)), fetch(`${BASE}audio/voice_c_${id}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => b && new Promise((ok, ng) => c.decodeAudioData(b, ok, ng)?.catch?.(ng)))]).then(([m, b]) => { if (!m || !b) throw 0; q.m = m; q.b = b; return q; }).catch(() => { if (have.get(id) === q) have.delete(id); return null; });
   have.set(id, q); while (have.size > 3) have.delete(have.keys().next().value); return q.p;
 }
 export function voiceStop() { seq++; if (src) { try { src.stop(); } catch { /* もう終わっている */ } src = null; } }

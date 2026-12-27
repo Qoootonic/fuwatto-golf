@@ -78,7 +78,7 @@ class App {
   // ── キャラ作り ──
   push(c) { const h = (c.undoList ??= []); h.push(snapshot(c)); if (h.length > 30) h.shift(); }
   undo(c) { const d = c.undoList?.pop(); if (d) c.apply(d); return !!d; }
-  fresh(c) { const p = Object.values(c.def.presets)[0]; return { outfit: p, look: { eye: c.def.eye, skin: c.def.skin, face: 'std', parts: {} }, shape: {} }; }
+  fresh(c) { const p = Object.values(c.def.presets)[0]; return { outfit: p, look: { eye: c.def.eye, skin: c.def.skin, face: 'std', parts: {} }, shape: {}, voice: null }; }
   async openChar(e) { if (e.kind === 'model') { try { await this.putExternal(await getModel(e.id), e); this.active.saveId = e.id; this.active.saveName = e.name; this.ui.draw(); } catch (q) { this.extMsg = q.message; } return; } const c = this.chars.find((q) => q.id === e.base); if (!c) return; this.push(c); c.apply(e); c.saveId = e.id; c.saveName = e.name; this.setWho(c.id); }
   async saveChar(c, fresh) { await c.ready(); const name = (c.saveName || '').trim() || `${c.name}${this.roster.list.length + 1}`; const base = { id: fresh ? undefined : c.saveId, name, thumb: this.thumb(c) }; let e; try { e = c.builtin ? this.roster.put({ ...snapshot(c), ...base }) : await this.roster.putModel({ ...c.opt, ...base }, c.saveId && !fresh ? null : c.buf); } catch (q) { return '保存できませんでした。モデルが大きすぎるか、この端末では大きなデータを残せない設定です'; } c.saveId = e.id; c.saveName = name; return this.roster.ok ? `「${name}」を保存しました` : `「${name}」を一覧に入れましたが、この端末には残せません。下の「控えを作る」で文字を控えてください`; }
   thumb(c) { // 顔まわりを小さな絵にする
