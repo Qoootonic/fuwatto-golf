@@ -112,6 +112,7 @@ export class Character extends Base {
       const un = M[n + '__under']; if (un) { un.visible = true; un.material = mat; }
       const tie = M[n + '__tie']; if (tie) { tie.visible = true; tie.material = this.tieMat; this.tieMat.color.set(O.extra || '#ffffff'); }
     }
+    const vest = O.outer?.id === 'vest'; this.mats.outer.userData.u.uLift.value = vest ? 0.018 : 0.006; this.collarMat.userData.u.uLift.value = vest ? 0.0205 : 0.0075; // ベストは、肩のところで中のシャツより必ず手前に
     this.mats.bottom.userData.u.uLift.value = O.bottom && /skirt|flare|midi|pareo|resort/.test(O.bottom.id) ? 0.02 : 0.0045; this.drape(O);
     for (const n in M) { const m = M[n], u = m.userData; if (!m.visible) continue; if (u.pos) m.geometry.setAttribute('position', u.pos[O.hat?.id === 'visor' && u.pos[2] ? 2 : O.hat && !/visor|flower|band|ribbon|neko/.test(O.hat.id) ? 1 : 0]);
       if (u.cover) { if (u.mask !== mask) { u.mask = mask; const I = u.index.array, c = u.cover, out = []; for (let i = 0; i < I.length; i += 3) if (!((c[I[i]] & mask) && (c[I[i + 1]] & mask) && (c[I[i + 2]] & mask))) out.push(I[i], I[i + 1], I[i + 2]); m.geometry.setIndex(new THREE.BufferAttribute(new I.constructor(out), 1)); } } }
