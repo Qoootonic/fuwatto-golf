@@ -1,7 +1,7 @@
 // 効果音と曲。曲・短い曲・歓声・鳥の声は、サウンドフォントで録音した public/audio/*.mp3（作るのは tools/bake/music.mjs）
 // 打球や着地の音は、強さで変わるように、その場で合成する
 import { BASE } from '../core/loader.js';
-let quiet = false, ctx, out, se, bgm, air, vo, buf, talk = null, who = 'koharu', vmap = null, vbuf = null, course = false, env3 = null, on = { se: true, bgm: true, env: true, voice: true }, want = null, cur = null, jin = null, nature = null;
+let loading = null, wait = null, quiet = false, ctx, out, se, bgm, air, vo, buf, talk = null, who = 'koharu', vmap = null, vbuf = null, course = false, env3 = null, on = { se: true, bgm: true, env: true, voice: true }, want = null, cur = null, jin = null, nature = null;
 const now = () => ctx.currentTime, semi = (n) => 440 * 2 ** ((n - 69) / 12);
 const LOOP = { title: 66.206897, front: 76.8, back: 68.571429, rival: 60, relax: 55.384615, birds: 32 }, LV = 0.62; // くり返しの長さ（秒）は音声と合わせる
 const JINGLE = { nice: 0, win: 1, sad: 2, clap: 3, great: 4, clear: 5, lose: 6, buy: 7, level: 8 }, VOL = { nice: 0.55, win: 0.8, sad: 0.8, clap: 0.9, great: 0.85, clear: 0.9, lose: 0.85, buy: 0.75, level: 0.75 }; // 4 秒ごとに並んでいる
@@ -48,12 +48,12 @@ export function ambient(dt, { wind = 0, trees = 0, pond = 99, up = 0 }) { // 毎
 }
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 // ── キャディの声 ── 録音があればそれを、なければ端末の日本語の声を使う。長さ（秒）を返す
-export function hush() { if (talk) { try { talk.stop(); } catch { /* もう終わっている */ } talk = null; } try { window.speechSynthesis?.cancel(); } catch { /* 使えない環境 */ } }
+export function hush() { wait = null; if (talk) { try { talk.stop(); } catch { /* もう終わっている */ } talk = null; } try { window.speechSynthesis?.cancel(); } catch { /* 使えない環境 */ } }
 export function voiceOf(id) { // 選んだキャディの録音だけを読む
-  if (who === id && (vmap || !ctx)) return; who = id; vmap = vbuf = null; if (!ctx) return; fetch(`${BASE}audio/voice_${id}.json`).then((r) => (r.ok ? r.json() : null)).then(async (m) => { if (!m || who !== id) return; const b = await get(`voice_${id}`); if (who === id && b) { vbuf = b; vmap = m; } }).catch(() => {});
+  if (who === id && (vmap || !ctx)) return; who = id; vmap = vbuf = null; if (!ctx) return; const L = (loading = fetch(`${BASE}audio/voice_${id}.json`).then((r) => (r.ok ? r.json() : null)).then(async (m) => { if (!m || who !== id) return; const b = await get(`voice_${id}`); if (who === id && b) { vbuf = b; vmap = m; } }).catch(() => {}).then(() => { if (loading === L) loading = null; }));
 }
 export function speak(id, text) {
-  hush(); if (!on.voice || !ctx || ctx.state !== 'running') return 0; const m = vmap?.[id];
+  hush(); if (!on.voice || !ctx || ctx.state !== 'running') return 0; const m = vmap?.[id]; if (!vmap && loading) { const k = (wait = {}), t = now(); loading.then(() => { if (wait === k && now() - t < 4) speak(id, text); }); return 0; } // 録音の読み込み中は、少し待ってから話す
   if (m) { const s = ctx.createBufferSource(); s.buffer = vbuf; s.connect(vo); s.start(0, m[0], m[1]); talk = s; const t = now(); if (on.bgm) { bgm.gain.cancelScheduledValues(t); bgm.gain.setTargetAtTime(level() * 0.5, t, 0.08); bgm.gain.setTargetAtTime(level(), t + m[1], 0.4); } return m[1]; }
   try { const y = window.speechSynthesis, L = y?.getVoices().filter((v) => /^ja/i.test(v.lang)) || [], v = L.find((q) => /Nanami|Natural|Premium|Enhanced|拡張|プレミアム/i.test(q.name)) || L.find((q) => /Kyoko|O-Ren|Haruka|Ayumi|Google/i.test(q.name)) || L[0]; if (!v) return 0; const u = new SpeechSynthesisUtterance(text.replace(/、/g, '')); u.voice = v; u.lang = 'ja-JP'; u.pitch = 1.15; u.rate = 1.08; y.speak(u); } catch { /* 声なしで進む */ } return 0;
 }
