@@ -20,6 +20,10 @@ export function powerFor(terrain, wind, from, s, goal, eff, { stopAt = true, fix
   const sim = new Sim(terrain, { wind }), c = CLUB[s.club], D = dist(from, goal), cd = Math.cos(s.dir), sd = Math.sin(s.dir), get = (p) => { const q = { ...s, power: p }; if (fix) q.dir += windFix(terrain, wind, null, from, q, eff); const b = sim.run(shoot(terrain, from, q, eff), null, 6, stopAt ? null : 'land'), e = (!stopAt && b.land) || b; return (e.x - from.x) * cd + (e.z - from.z) * sd; };
   let a = 0.02, z = 1; const goalD = D + (c.putter ? 0.25 : 0); if (get(1) < goalD) return 1; for (let i = 0; i < 9; i++) { const m = (a + z) / 2; get(m) < goalD ? (a = m) : (z = m); } return (a + z) / 2;
 }
+// パターゴルフの、いちばんカップに近づく強さ（かべのはね返りも入れて、ためし打ちで探す。動くかべは入れない）
+export function gardenPower(T, from, s, pin, eff) {
+  const sim = new Sim(T, { pin: [pin.x, pin.z] }), get = (p) => { const b = sim.run(shoot(T, from, { ...s, power: p }, eff)); return b.holed ? -1 : b.end === S.WATER ? 99 : T.way(b.x, b.z); }; let best = 1, v = 1e9; const lo = [], one = (p) => { const q = get(p); if (q === -1) lo.push(p); if (q < v - 1e-3) { v = q; best = p; } }; for (let i = 1; i <= 14; i++) one(i / 14); const m = best; for (const k of [-0.05, -0.034, -0.017, 0.017, 0.034, 0.05]) if (m + k > 0.02 && m + k <= 1) one(m + k); return lo.length ? lo.reduce((a, b) => a + b) / lo.length : best;
+}
 // 距離だけで選ぶ（アシストあり・なし）
 export function clubByDistance(terrain, from, pin) { const s = terrain.surface(from.x, from.z), d = (dist(from, pin) + (terrain.height(pin.x, pin.z) - terrain.height(from.x, from.z)) * 1.1) / YD; if (s === S.GREEN) return 'pt'; // 打ち上げは遠く、打ち下ろしは近く見る
   const L = CLUB_LIST.filter((c) => !c.putter && !c.special); if (s === S.TEE && d > 190) return '1w'; const ok = L.filter((c) => c.yd * lieOf(terrain, from, c) >= d * 0.97 && !(c.model === 'driver' && s === S.SAND)); return (ok.at(-1) || L.find((c) => (s === S.TEE || s === S.FAIR ? true : c.model !== 'driver')) || L[0]).id; }
@@ -33,7 +37,7 @@ export function clubBySim(terrain, wind, from, pin, dir, eff) {
 }
 // 最初に向く所。1 打で届かない・まっすぐだと林に入るホールでは、コースの中心線の上を狙う
 export function aimPoint(terrain, from, pin, reach = 200) {
-  const d = dist(from, pin), s = terrain.surface(from.x, from.z); if (s === S.GREEN || d < reach * YD * 1.1) return pin;
+  if (terrain.putt) return terrain.guide(from); const d = dist(from, pin), s = terrain.surface(from.x, from.z); if (s === S.GREEN || d < reach * YD * 1.1) return pin;
   const r = Math.min(reach * YD * 1.06, d - 45); let x = from.x, z = from.z; while (x < pin.x && Math.hypot(x - from.x, (z = terrain.cz(x)) - from.z) < r) x += 2; return { x, z };
 }
 // コンピューターの 1 打。skill: { err: 向きのずれ, pow: 強さのずれ, wind: 風を読む割合 } / rnd: 0..1 の乱数

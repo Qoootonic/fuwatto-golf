@@ -1,19 +1,19 @@
 // 打ち方 3 種。どれも最後に fire(強さ 0..1, ずれ -1..1, ナイスか) を呼ぶ
 import { clamp } from '../core/math.js';
 export const STYLES = {
-  click: { label: '3クリック式', how: '1回目でゲージが動き、2回目で強さ、3回目で左の線に合わせて打つ' },
+  click: { label: '3クリック式', how: '1回目でゲージが動き、2回目で強さ、3回目で左の線に合わせて打つ。パターは2回目で強さを決めて打つ', putt: '1回目でゲージが動き、2回目で強さを決めて打つ' },
   pull: { label: '引っ張り式', how: 'ボールを下へ引いて、はなす。引いた長さが強さ、まっすぐ引くほど正確' },
   hold: { label: '長押し式', how: '押している間ゲージが往復する。はなした所が強さ' },
 };
 export const ZONE = 0.035; // ナイスになる幅（ゲージの長さに対する片側）
 export class Control {
-  constructor({ fire, tick }) { this.fire = fire; this.tick = tick; this.style = 'click'; this.width = 1; this.rate = 1; this.reset(); }
+  constructor({ fire, tick }) { this.fire = fire; this.tick = tick; this.style = 'click'; this.width = 1; this.rate = 1; this.two = false; /* パターは 2 回押し */ this.reset(); }
   reset() { this.state = 'idle'; this.g = 0; this.p = null; this.t = 0; this.pull = null; }
   get active() { return this.state !== 'idle'; }
   get zone() { return ZONE * this.width; }
   down(x, y) { // 押した（マウス・指・キー）
     if (this.style === 'click') {
-      if (this.state === 'idle') { this.state = 'up'; this.t = 0; this.tick(); } else if (this.state === 'up' || this.state === 'fall') { if (this.g < 0.04) return this.reset(); this.p = this.g; this.state = 'aim'; this.tick(1); } else if (this.state === 'aim') { if (this.g > 0.45) return; this.done(this.g); }
+      if (this.state === 'idle') { this.state = 'up'; this.t = 0; this.tick(); } else if (this.state === 'up' || this.state === 'fall') { if (this.g < 0.04) return this.reset(); if (this.two) return this.end(this.g, 0, false); this.p = this.g; this.state = 'aim'; this.tick(1); } else if (this.state === 'aim') { if (this.g > 0.45) return; this.done(this.g); }
     } else if (this.state === 'idle') { this.state = this.style; this.t = 0; this.pull = { x, y, dx: 0, dy: 0 }; this.tick(); }
   }
   move(x, y, full) { if (this.state !== 'pull') return; this.pull.dx = x - this.pull.x; this.pull.dy = Math.max(0, y - this.pull.y); this.g = clamp(this.pull.dy / full, 0, 1); }

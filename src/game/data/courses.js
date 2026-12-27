@@ -4,6 +4,7 @@
 //  green : { x, z, rx, rz, h: 高さ, slope: [前後, 左右]（1m あたりの上り）, bumps: [x, z, 高さ, 広さ] }
 //  2 番からは mk() に短く書く。ティーは (0,0)。
 //  mk(番号, 名前, パー, 種, ティーの高さ, [[x, z, 高さ, 幅]…途中の点], [グリーンx, z, 高さ, 半径x, 半径z, 前後の傾き, 左右の傾き], { water, bunkers, wind, trees })
+import { PUTTS } from './putts.js';
 function mk(no, name, par, seed, h, mid, [x, z, gh, rx, rz, sx, sz], o = {}) {
   const e = seed % 3;
   return { no, name, par, seed, ob: 74, wind: [0, o.wind ?? 6], line: [[-40, 0, h + 1, 0], [0, 0, h, 0], ...mid, [x - rx - 6, z, gh - 0.6, 7], [x, z, gh, 0], [x + 37, z, gh + 6, 0], [x + 92, z, gh + 20, 0]],
@@ -142,10 +143,12 @@ make({ id: 'yuki', name: 'こなゆきコース', theme: 'snow', level: 4, seed:
   hole(18, '冬の星座', 5, 492, 28, 15, 18, 'br:200 pl:330 bl:290 pf gr'),
 ])];
 for (const h of COURSES[0].holes) h.theme = 'mountain';
-export const courseOf = (id) => COURSES.find((c) => c.id === id) || COURSES[0];
+export const courseOf = (id) => COURSES.find((c) => c.id === id) || PUTTS.find((c) => c.id === id) || COURSES[0];
 export const yardsOf = (h) => Math.round(Math.hypot(h.green.x, h.green.z) / 0.9144);
 // 練習場。ホールは 1 つ。何度打ってもよく、球は置いた所へ戻る
 export const RANGE = { id: 'range', name: '練習場', theme: 'mountain', holes: [{ theme: 'mountain', ...mk(0, '練習場', 4, 5, 9, [[30, 0, 8, 26], [110, 0, 8, 34], [190, 0, 8, 34]], [250, 0, 9, 17, 15, 0.018, 0.012], { wind: 0, bunkers: [[228, 20, 7, 4.5, 0.2]], trees: 260 }) }] };
 // 遊ぶ長さ。holes はホールの番号
 export const seq = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 export const PLANS = { h3: { name: '3ホール', note: 'さくっと', holes: [1, 2, 6] }, f9: { name: '前半9ホール', note: '1〜9番', holes: seq(1, 9) }, b9: { name: '後半9ホール', note: '10〜18番', holes: seq(10, 18) }, r18: { name: '18ホール', note: '通しで', holes: seq(1, 18) } };
+// 途中でやめても続けられる遊び方の、回るホール（パターゴルフは、コース選びの画面には出さない）
+export const PLAN_OF = { ...PLANS, putt: { name: '9ホール', holes: seq(1, 9) } };

@@ -10,15 +10,17 @@ const blob = (x, z, [cx, cz, rx, rz, a = 0], wob = 0.12, s = 1) => { const c = M
 
 export class Terrain {
   constructor(hole) {
+    this.init(hole); const nx = this.X.length, nz = this.Z.length; this.nx = nx; this.nz = nz; this.H = new Float32Array(nx * nz); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) this.H[i * nz + j] = this.make(this.X[i], this.Z[j]);
+    this.N = new Float32Array(nx * nz * 2); const e = 0.4; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = this.X[i], z = this.Z[j]; this.N[(i * nz + j) * 2] = (this.make(x + e, z) - this.make(x - e, z)) / (2 * e); this.N[(i * nz + j) * 2 + 1] = (this.make(x, z + e) - this.make(x, z - e)) / (2 * e); }
+    // 逆引き表
+    this.ix = this.lut(this.X); this.iz = this.lut(this.Z); this.plant();
+  }
+  init(hole) { // 広さと格子の線
     this.hole = hole; const L = hole.line, X = L.map((p) => p[0]); this.cz = pchip(X, L.map((p) => p[1])); this.ch = pchip(X, L.map((p) => p[2])); this.cw = pchip(X, L.map((p) => p[3]));
     const T = hole.tee, G = hole.green; this.x0 = X[0] - 10; this.x1 = X.at(-1); this.z0 = -110; this.z1 = 110;
     // グリーンのまわりだけ細かい格子
     const axis = (a, b, f) => { const o = [a]; while (o.at(-1) < b) o.push(o.at(-1) + f(o.at(-1))); return new Float64Array(o); }, near = (v, c, r) => Math.max(0, Math.abs(v - c) - r);
     this.X = axis(this.x0, this.x1, (x) => Math.min(3, 0.5 + near(x, G.x, G.rx + 3) * 0.12, 0.9 + near(x, T.x, 9) * 0.12)); this.Z = axis(this.z0, this.z1, (z) => Math.min(4, 0.5 + near(z, G.z, G.rz + 3) * 0.1, 1.2 + near(z, 4, 34) * 0.08));
-    const nx = this.X.length, nz = this.Z.length; this.nx = nx; this.nz = nz; this.H = new Float32Array(nx * nz); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) this.H[i * nz + j] = this.make(this.X[i], this.Z[j]);
-    this.N = new Float32Array(nx * nz * 2); const e = 0.4; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = this.X[i], z = this.Z[j]; this.N[(i * nz + j) * 2] = (this.make(x + e, z) - this.make(x - e, z)) / (2 * e); this.N[(i * nz + j) * 2 + 1] = (this.make(x, z + e) - this.make(x, z - e)) / (2 * e); }
-    // 逆引き表
-    this.ix = this.lut(this.X); this.iz = this.lut(this.Z); this.plant();
   }
   lut(A) { const n = Math.ceil((A.at(-1) - A[0]) * 4) + 2, t = new Uint16Array(n); let k = 0; for (let i = 0; i < n; i++) { const v = A[0] + i / 4; while (k < A.length - 2 && A[k + 1] <= v) k++; t[i] = k; } return t; }
   // ── 境目までの距離（内側が負） ──

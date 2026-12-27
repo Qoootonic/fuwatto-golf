@@ -15,7 +15,7 @@ export function launch({ x, y, z }, { speed, up, dir, back = 0, side = 0, drag =
   const c = Math.cos(up) * speed; return { k, skips: 0, x, y, z, vx: Math.cos(dir) * c, vy: Math.sin(up) * speed, vz: Math.sin(dir) * c, back, side, drag, air: !putt, putt, t: 0, stop: false, land: null, events: [], bounce: 0 };
 }
 export class Sim {
-  constructor(terrain, { wind = [0, 0], pin = null } = {}) { this.T = terrain; this.wind = wind; this.pin = pin; }
+  constructor(terrain, { wind = [0, 0], pin = null, clock = null } = {}) { this.T = terrain; this.clock = clock; /* パターゴルフの動くかべの時刻 */ this.wind = wind; this.pin = pin; }
   step(b) {
     if (b.stop) return; b.t += DT; b.events.length = 0; const T = this.T; if (b.air) this.fly(b); else this.roll(b);
     if (!Number.isFinite(b.x + b.y + b.z)) { b.stop = true; b.end = S.OB; } if (b.t > 60) this.rest(b);
@@ -41,12 +41,12 @@ export class Sim {
     const up = -vn * Math.min(0.8, P.e * (b.k?.hop ?? 1)) * (1 - 0.35 * hard); if (up > 0.55) { b.vx = tx + nx * up; b.vy = ty + ny * up; b.vz = tz + nz * up; } else { b.air = false; b.vx = tx; b.vz = tz; b.vy = 0; }
   }
   roll(b) {
-    const T = this.T, s = T.surface(b.x, b.z), P = GROUND[s], [gx, gz] = T.grad(b.x, b.z), v = Math.hypot(b.vx, b.vz), sl = Math.hypot(gx, gz);
+    const T = this.T, s = T.surface(b.x, b.z), P = T.putt && s === S.SAND ? { mu: 0.3 } : GROUND[s], [gx, gz] = T.grad(b.x, b.z), v = Math.hypot(b.vx, b.vz), sl = Math.hypot(gx, gz);
     if (v < 0.045 && (0.714 * sl) / (1 + sl * sl) <= P.mu) return this.rest(b);
     const k = 0.714 * G / (1 + sl * sl); b.vx -= gx * k * DT; b.vz -= gz * k * DT; const dv = (s === S.GREEN && !b.putt ? P.mu + 0.2 * clamp((v - 0.6) / 2.4, 0, 1) : P.mu) * (b.k?.run ?? 1) * G * DT, v2 = Math.hypot(b.vx, b.vz); if (v2 <= dv) { b.vx = b.vz = 0; } else { b.vx *= 1 - dv / v2; b.vz *= 1 - dv / v2; }
     const px = b.x, pz = b.z; b.x += b.vx * DT; b.z += b.vz * DT; const y = T.height(b.x, b.z) + R;
-    if (v > 5 && b.y + b.vy * DT - y > 0.02) { b.air = true; b.vy = gx * b.vx + gz * b.vz; } else { b.vy = (y - b.y) / DT; b.y = y; if (b.vy > 6) b.vy = 6; }
-    if (this.pin) this.cup(b, px, pz); this.trunk(b);
+    if (v > 5 && !T.putt && b.y + b.vy * DT - y > 0.02) { b.air = true; b.vy = gx * b.vx + gz * b.vz; } else { b.vy = (y - b.y) / DT; b.y = y; if (b.vy > 6) b.vy = 6; }
+    if (this.pin) this.cup(b, px, pz); if (T.touch) { if (!b.stop) { const x = b.x, z = b.z; T.touch(b, this.clock); if (b.x !== x || b.z !== z) b.y = T.height(b.x, b.z) + R; if (b.held > 50) this.rest(b); } } else this.trunk(b);
   }
   cup(b, px, pz) {
     const [cx, cz] = this.pin, dx = b.x - px, dz = b.z - pz, l = dx * dx + dz * dz, t = l ? clamp(((cx - px) * dx + (cz - pz) * dz) / l, 0, 1) : 0, qx = px + dx * t - cx, qz = pz + dz * t - cz, d = Math.hypot(qx, qz) / (b.k?.cup ?? 1), v = Math.hypot(b.vx, b.vz); if (d > CUP) { b.lip = false; return; }

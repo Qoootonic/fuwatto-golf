@@ -19,7 +19,7 @@ export class Caddie {
   }
   // ── 打つ前 ── いちばん気をつけることを 1 つと、クラブのおすすめ
   advise() {
-    const a = this.app; if (a.set.mode === 'pro' || !this.on) return; const c = CLUB[a.club], d = a.remain, f = [Math.cos(a.dir), Math.sin(a.dir)], tips = [];
+    const a = this.app; if (a.set.mode === 'pro' || !this.on) return; if (a.T.putt) { if (a.remain < 1.3 && a.strokes) this.say('tap'); return; } const c = CLUB[a.club], d = a.remain, f = [Math.cos(a.dir), Math.sin(a.dir)], tips = [];
     if (c.putter) { const g = a.T.grad((a.pos.x + a.pin[0]) / 2, (a.pos.z + a.pin[1]) / 2), side = -g[0] * f[1] + g[1] * f[0], rise = a.climb / Math.max(1, d); if (d < 1.3) return this.say('tap'); this.say(rise > 0.022 ? 'puttUp' : rise < -0.022 ? 'puttDown' : Math.abs(side) < 0.009 || d < 2.5 ? 'puttS' : side > 0 ? 'puttL' : 'puttR'); if (Math.abs(rise) > 0.022 && Math.abs(side) > 0.012 && d > 3) this.say(side > 0 ? 'puttL' : 'puttR', { keep: true }); return; }
     if (a.lie === S.SAND) tips.push('sand'); else if (a.lie === S.ROUGH) tips.push('rough');
     if (d < 260 * YD) { if (a.climb < -5) tips.push('down'); else if (a.climb > 5) tips.push('up'); }
