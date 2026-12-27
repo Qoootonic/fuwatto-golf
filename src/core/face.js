@@ -5,20 +5,29 @@ export const FACE_RECT = (chin) => [-W / 2000, chin - 0.012, W / 1000, W / 1000]
 
 const shade = (c, k) => { const q = new THREE.Color(c), h = {}; q.getHSL(h); q.setHSL(h.h, Math.min(1, h.s * (k < 0 ? 1.1 : 1)), Math.max(0, Math.min(1, h.l + k))); return '#' + q.getHexString(); };
 
+// 顔の種類。ex/ey: 目の幅と高さ, tilt: 目じりの上がり(度), iris: 瞳, brow: 眉の太さと傾き, lip: 唇, blush: ほおの赤み
+const TYPES = {
+  std: {}, gentle: { ey: 0.93, tilt: -8, bt: -2.6, blush: 1.15 }, cat: { ex: 1.03, ey: 0.9, tilt: 10, bt: 2.4, iris: 0.95 }, cool: { ex: 1.04, ey: 0.72, tilt: 6, bt: 1.6, iris: 0.9, blush: 0.3, mouth: 0.35, lip: 0.8 },
+  mature: { ex: 0.98, ey: 0.67, tilt: 3, iris: 0.86, blush: 0.5, mouth: 0.6, lip: 1.45, nose: 1, mole: 1 }, lively: { ex: 1.02, ey: 1.0, tilt: 1, bw: 1.45, blush: 1.1, mouth: 1.3, freckle: 1 },
+};
 export function drawFace(cv, o, ex = 'open') {
+  const ty = { ex: 1, ey: 1, tilt: 0, iris: 1, bt: 0, bw: 1, blush: 1, mouth: 1, lip: 1, ...TYPES[o.type] };
   const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = o.skin || '#ffdcc8'; c.fillRect(0, 0, S, S); // 肌色で塗りつぶしてから描く（輪郭がにごらない）
   const k = S / W; c.setTransform(k, 0, 0, -k, S / 2, S - 12 * k); c.lineCap = 'round'; c.lineJoin = 'round';
   const F = o.gender === 'female', sc = o.headK || 1, eyeY = (F ? 91 : 93) * sc, eyeX = F ? 40 : 38.5, ez = F ? 1.2 : 1.24;
-  const skinD = o.skinShade || '#d9777a', lashC = o.lash || '#2b1d2e';
+  const skc = new THREE.Color(o.skin || '#ffdcc8'), lum = Math.max(skc.r, skc.g, skc.b), hex = (q) => '#' + q.getHexString(), dk = Math.min(1, lum * 1.05); const red = (c1, m) => hex(new THREE.Color(c1).multiplyScalar(0.35 + 0.65 * dk).lerp(skc, m)); // 肌の明るさに合わせて赤みと影を作る
+  const skinD = hex(new THREE.Color('#d9777a').multiplyScalar(0.25 + 0.75 * dk).lerp(skc, 0.12)), hl = hex(skc.clone().lerp(new THREE.Color('#ffffff'), 0.25 + 0.6 * dk)), A = (v) => Math.round(Math.min(255, v)).toString(16).padStart(2, '0'), lashC = o.lash || '#2b1d2e';
   const blur = (x, y, rx, ry, col, a) => { c.save(); c.translate(x, y); c.scale(rx, ry); const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, col + a); g.addColorStop(1, col + '00'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 1, 0, 7); c.fill(); c.restore(); };
   // ほお・鼻・影
-  for (const s of [1, -1]) { blur(s * 53, 57 * sc, 19, 12, '#ff6b78', F ? '78' : '40'); if (F) { c.strokeStyle = '#f0626e88'; c.lineWidth = 0.7; for (let i = -1; i < 2; i++) { c.beginPath(); c.moveTo(s * (54 + i * 3.6) - 1, 55.5 * sc); c.lineTo(s * (54 + i * 3.6) + 1, 59 * sc); c.stroke(); } } blur(s * (eyeX + 1), eyeY + 13, 21, 11, skinD, '38'); }
-  blur(1.2, 52.5 * sc, 4.5, 2.2, skinD, '90'); blur(-1, 60 * sc, 2.4, 2.6, '#ffffff', 'c0');
-  if (!F) { c.strokeStyle = skinD + '70'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(3.2, 78); c.quadraticCurveTo(4.4, 68, 4.6, 60); c.stroke(); }
+  for (const s of [1, -1]) { blur(s * 53, 57 * sc, 19, 12, red('#ff6b78', 0.05), A((F ? 120 : 64) * ty.blush)); if (F && ty.blush > 0.8) { c.strokeStyle = red('#f0626e', 0.1) + '88'; c.lineWidth = 0.7; for (let i = -1; i < 2; i++) { c.beginPath(); c.moveTo(s * (54 + i * 3.6) - 1, 55.5 * sc); c.lineTo(s * (54 + i * 3.6) + 1, 59 * sc); c.stroke(); } } blur(s * (eyeX + 1), eyeY + 13, 21, 11, skinD, '38'); }
+  blur(1.2, 52.5 * sc, 4.5, 2.2, skinD, '90'); blur(-1, 60 * sc, 2.4, 2.6, hl, 'c0');
+  if (ty.freckle) for (const s of [1, -1]) for (const [x, y, r] of [[45, 61, 0.75], [50, 64, 0.6], [55, 61.5, 0.8], [60, 63.5, 0.6], [52, 58.5, 0.6]]) { c.fillStyle = skinD + '99'; c.beginPath(); c.arc(s * x + (s > 0 ? 0.8 : 0), y * sc, r, 0, 7); c.fill(); }
+  if (ty.mole) { c.fillStyle = '#5a2f2a'; c.beginPath(); c.arc(44, 66 * sc, 0.95, 0, 7); c.fill(); }
+  if (!F || ty.nose) { c.strokeStyle = skinD + '70'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(3.2, 78); c.quadraticCurveTo(4.4, 68, 4.6, 60); c.stroke(); }
 
   const closed = ex === 'closed' || ex === 'smile', half = ex === 'half' ? 0.45 : ex === 'focus' ? 0.86 : ex === 'down' ? 0.72 : 1;
   for (const s of [1, -1]) {
-    c.save(); c.translate(s * eyeX, eyeY); c.scale(s * ez, ez);
+    c.save(); c.translate(s * eyeX, eyeY); c.scale(s, 1); c.rotate((ty.tilt * Math.PI) / 180); c.scale(ez * ty.ex, ez * ty.ey);
     // 外側=+x。上まぶた・下まぶたの曲線
     const T = (F ? 18.8 : 14.8) * half, B = F ? -15.8 : -12.4, inX = F ? -17 : -16.5, outX = F ? 18.5 : 18, inY = F ? -4 : -2.5, outY = F ? 1.5 : 1.8;
     const up = (dy = 0, ex2 = 0) => { c.bezierCurveTo(inX + 3.5, T * 0.86 + dy, inX + 12, T * 1.16 + dy, 2, T * 1.09 + dy); c.bezierCurveTo(outX - 7, T * 1.02 + dy, outX - 1.5 + ex2, T * 0.62 + dy, outX + ex2, outY + dy * 0.6); };
@@ -27,7 +36,7 @@ export function drawFace(cv, o, ex = 'open') {
       c.save(); c.beginPath(); c.moveTo(inX, inY); up(); lowBack(); c.closePath();
       const g0 = c.createLinearGradient(0, T, 0, B); g0.addColorStop(0, '#c9cfe6'); g0.addColorStop(0.42, '#ffffff'); g0.addColorStop(1, '#ffffff'); c.fillStyle = g0; c.fill(); c.clip();
       // 虹彩
-      const ix = F ? -0.6 : -0.8, iy = (F ? 0.2 : 0.4) - (ex === 'down' ? 3.2 : 0), rx = F ? 12.8 : 10.8, ry = F ? 16 : 13.4;
+      const ix = F ? -0.6 : -0.8, iy = (F ? 0.2 : 0.4) - (ex === 'down' ? 3.2 : 0), rx = ((F ? 12.8 : 10.8) * ty.iris) / Math.pow(ty.ex, 0.8), ry = ((F ? 16 : 13.4) * ty.iris) / Math.pow(ty.ey, 0.8);
       c.save(); c.translate(ix, iy); c.scale(rx, ry);
       c.beginPath(); c.arc(0, 0, 1, 0, 7); const g = c.createLinearGradient(0, 1, 0, -1); g.addColorStop(0, shade(o.eye, -0.34)); g.addColorStop(0.42, shade(o.eye, -0.1)); g.addColorStop(0.72, shade(o.eye, 0.08)); g.addColorStop(1, shade(o.eye, 0.27)); c.fillStyle = g; c.fill();
       c.save(); c.clip();
@@ -56,6 +65,7 @@ export function drawFace(cv, o, ex = 'open') {
       if (F) { c.lineWidth = 1.6; c.beginPath(); c.moveTo(outX, y0 + 0.5); c.lineTo(outX + 5, y0 + (u > 0 ? 2 : 3)); c.moveTo(outX - 4, y0 + (u > 0 ? 4 : -2.5)); c.lineTo(outX + 2, y0 + (u > 0 ? 8 : -4.5)); c.stroke(); }
     }
     // 眉
+    c.translate(0, F ? 27 : 22.5); c.rotate((ty.bt * Math.PI) / 180); c.scale(1, ty.bw / Math.max(0.8, ty.ey)); c.translate(0, -(F ? 27 : 22.5) + (1 - ty.ey) * 9);
     const by = (F ? 27 : 22.5) + (ex === 'focus' ? -3 : ex === 'smile' || ex === 'happy' ? 2 : 0) , tl = ex === 'focus' ? -3.2 : 0; c.fillStyle = o.brow || lashC; c.beginPath();
     if (F) { c.moveTo(-15, by - 1.4 + tl); c.bezierCurveTo(-6, by + 3.4, 6, by + 4.6, 19, by - 1.6); c.bezierCurveTo(7, by + 2.2, -4, by + 0.6, -14.4, by - 3.7 + tl); }
     else { c.moveTo(-17, by - 2 + tl); c.bezierCurveTo(-6, by + 2.6, 8, by + 6.6, 21, by + 0.4); c.bezierCurveTo(9, by + 2.4, -4, by - 2, -16.5, by - 6.4 + tl); }
@@ -67,8 +77,8 @@ export function drawFace(cv, o, ex = 'open') {
     const w = F ? 11.5 : 13; c.beginPath(); c.moveTo(-w, my + 3); c.quadraticCurveTo(0, my - 0.5, w, my + 3); c.bezierCurveTo(w * 0.8, my - 9.5, -w * 0.8, my - 9.5, -w, my + 3); c.closePath(); c.fillStyle = '#9c2f3c'; c.fill(); c.save(); c.clip(); c.fillStyle = '#ff8d8f'; c.beginPath(); c.ellipse(0, my - 8, 7.5, 4.6, 0, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(-w, my + 3.4); c.quadraticCurveTo(0, my - 0.2, w, my + 3.4); c.lineTo(w * 0.8, my + 0.2); c.quadraticCurveTo(0, my - 3.6, -w * 0.8, my + 0.2); c.fill(); c.restore();
     c.strokeStyle = '#8d3540'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(-w - 1, my + 3.8); c.quadraticCurveTo(0, my - 0.6, w + 1, my + 3.8); c.stroke();
   } else {
-    const w = F ? 13.5 : 15.5, up = F ? 5.4 : 5; // 口角の上がったほほえみ
-    if (F) { blur(0, my - 2.8, 8, 3.6, '#f0606c', 'c8'); blur(0, my + 1.4, 6.6, 2.2, '#e85f6c', '90'); blur(-1.2, my - 2.8, 2.6, 1, '#ffffff', 'd0'); } else blur(0, my - 5.4, 8, 2, skinD, '70');
+    const w = F ? 13.5 : 15.5, up = (F ? 5.4 : 5) * ty.mouth; // 口角の上がったほほえみ
+    if (F) { const l = ty.lip; blur(0, my - 2.8 * l, 8 * l, 3.6 * l, red('#f0606c', 0.05), 'c8'); blur(0, my + 1.4 * l, 6.6 * l, 2.2 * l, red('#e85f6c', 0.05), '90'); blur(-1.2, my - 2.8 * l, 2.6, 1, hl, 'd0'); } else blur(0, my - 5.4, 8, 2, skinD, '70');
     c.fillStyle = '#8d3540'; c.beginPath(); c.moveTo(-w, my + up); c.bezierCurveTo(-w * 0.6, my - 0.6, -w * 0.25, my - 1, 0, my - 0.6); c.bezierCurveTo(w * 0.25, my - 1, w * 0.6, my - 0.6, w, my + up); c.bezierCurveTo(w * 0.62, my - 1.9, w * 0.25, my - 2.3, 0, my - 1.9); c.bezierCurveTo(-w * 0.25, my - 2.3, -w * 0.62, my - 1.9, -w, my + up); c.fill();
     for (const s of [1, -1]) blur(s * (w + 0.8), my + up - 0.4, 1.5, 1.5, skinD, '60');
   }

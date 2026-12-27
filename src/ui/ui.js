@@ -1,7 +1,7 @@
-import { SLOTS, items, canNone, COLOR_LABEL, PATTERNED } from '../core/catalog.js';
+import { SLOTS, items, canNone, SKINS, COLOR_LABEL, PATTERNED } from '../core/catalog.js';
 import { PATTERNS } from '../core/materials.js';
 import { CLUBS } from '../core/clubspec.js';
-import { SHAPE, DEFAULT_SHAPE } from '../core/shape.js';
+import { SHAPE, DEFAULT_SHAPE, FACES } from '../core/shape.js';
 const $ = (i) => document.getElementById(i);
 const el = (t, p = {}, ...c) => { const e = document.createElement(t); for (const k in p) k in e && k !== 'list' ? (e[k] = p[k]) : e.setAttribute(k, p[k]); e.append(...c.filter((x) => x != null)); return e; };
 const chip = (label, on, fn, cls = '') => el('button', { className: 'chip ' + cls, 'aria-pressed': on, onclick: fn }, label);
@@ -32,14 +32,16 @@ export function makeUI(app) {
       ...(cur ? [el('h2', {}, '色'), el('div', { className: 'row' }, ...keys.map((k) => { const b = chip(lab[k], colorKey === k, () => { colorKey = k; draw(); }); b.style.borderBottom = `5px solid ${get(k)}`; return b; })),
         el('div', { className: 'sw' }, ...(slot === 'hair' && colorKey !== 'tie' ? HAIR : SW).map((v) => { const b = el('button', { 'aria-label': v, 'aria-pressed': get(colorKey)?.toLowerCase() === v, onclick: () => { put(colorKey, v); draw(); } }); b.style.background = v; return b; }), el('div', { className: 'col' }, el('label', {}, el('input', { type: 'color', id: 'pickc', value: get(colorKey), oninput: (e) => put(colorKey, e.target.value) }), '自由に選ぶ')))] : []),
       ...(cur && PATTERNED.includes(slot) ? [el('h2', {}, '柄'), el('div', { className: 'scroll' }, ...Object.entries(PATTERNS).map(([k, l]) => chip(l, (cur.p || 'none') === k, () => { cur.p = k; if (cur.p1 === cur.c) cur.p1 = cur.c === '#ffffff' ? '#4cb4ff' : '#ffffff'; c.refresh(); draw(); })))] : []),
-      el('h2', {}, '目と肌'), el('div', { className: 'cols' }, ...[['eye', '目の色'], ['skin', '肌の色']].map(([k, l]) => el('div', { className: 'col' }, el('label', {}, el('input', { type: 'color', id: 'look' + k, value: c.look[k], onchange: (e) => { c.look[k] = e.target.value; c.refresh(); } }), l))))];
+      el('h2', {}, '顔の種類'), el('div', { className: 'scroll' }, ...Object.entries(FACES).map(([k, f]) => chip(f.label, c.look.face === k, () => { c.look.face = k; c.refresh(); draw(); }))),
+      el('h2', {}, '肌の色'), el('div', { className: 'scroll' }, ...Object.entries(SKINS).map(([l, v]) => { const b = chip(l, c.look.skin === v, () => { c.look.skin = v; c.refresh(); draw(); }); b.style.borderBottom = `7px solid ${v}`; return b; })),
+      el('h2', {}, '目と肌を自由に選ぶ'), el('div', { className: 'cols' }, ...[['eye', '目の色'], ['skin', '肌の色']].map(([k, l]) => el('div', { className: 'col' }, el('label', {}, el('input', { type: 'color', id: 'look' + k, value: c.look[k], onchange: (e) => { c.look[k] = e.target.value; c.refresh(); } }), l))))];
   }
   function body() {
     const c = active(); if (!c.builtin) return [...pick(), el('p', { className: 'note' }, '読み込んだモデルの体型は変えられません。')];
     const G = SHAPE[c.gender], s = c.shape, F = c.gender === 'female', pct = (v) => (v > 0 ? '+' : '') + Math.round(v * 100);
     const row = (id, label, min, max, step, val, show, live, set) => { const out = el('output', {}, show(val)), i = el('input', { type: 'range', id, min, max, step, 'aria-label': label, oninput: (e) => { out.textContent = show(+e.target.value); if (live) set(+e.target.value); }, onchange: (e) => set(+e.target.value) }); i.value = val; return el('div', { className: 'slide' }, el('div', {}, el('b', {}, label), out), i); };
     return [...pick(), row('sh', '身長', ...G.height, 1, c.heightCm, (v) => v + 'cm', true, (v) => { c.setShape({ height: v }); }),
-      row('sb', F ? '胸の大きさ' : '胸板の厚さ', -1, 1, 0.05, s.bust, pct, true, (v) => c.setShape({ bust: v })), ...(G.sway ? [row('sw', '胸の揺れ', 0, 1, 0.05, s.sway, (v) => (v ? Math.round(v * 100) : 'なし'), true, (v) => c.setShape({ sway: v }))] : []),
+      row('sf', '体の太さ', -1, 1, 0.05, s.build, pct, true, (v) => c.setShape({ build: v })), row('sb', F ? '胸の大きさ' : '胸板の厚さ', -1, 1, 0.05, s.bust, pct, true, (v) => c.setShape({ bust: v })), ...(G.sway ? [row('sw', '胸の揺れ', 0, 1, 0.05, s.sway, (v) => (v ? Math.round(v * 100) : 'なし'), true, (v) => c.setShape({ sway: v }))] : []),
       row('sp', 'お尻の大きさ', -1, 1, 0.05, s.hips, pct, true, (v) => c.setShape({ hips: v })), el('div', { className: 'row' }, chip('標準に戻す', false, () => { c.setShape({ ...DEFAULT_SHAPE }); draw(); }), chip('正面', false, () => app.camTo('front')), chip('横', false, () => app.camTo('side'))),
       el('p', { className: 'note' }, '服も体型に合わせて変わります。身長を変えると、クラブの長さと構えも合わせ直します。')];
   }

@@ -165,7 +165,7 @@ export function makeBody(gender) {
     if (rest > 1e-4) {
       // 脚
       const ly = J.leftUpperLeg[1], mid = o.skirt ? 1 : mix(mix(mix(0.62, 0.12, ss(-0.075, 0.01, z)), 1, ss(0.004, 0.075, a)), 1, ss(crotch - 0.006, crotch - 0.07, y)); // 股の中心は腰についていく
-      const wl = o.noLeg ? 0 : ss(ly + 0.05, ly - 0.085, y) * (o.skirt ? 0.88 : 1) * mid;
+      const wl = o.noLeg ? 0 : ss(ly + 0.05 - (o.belt || 0), ly - 0.085, y) * (o.skirt ? 0.88 : 1) * mid;
       if (wl > 0) {
         const lw = o.skirt ? 0.11 : mix(o.soft ?? 0.0015, 0.055, ss(crotch - 0.045, crotch + 0.02, y)), l = ss(-lw, lw, x), ky = J.leftLowerLeg[1], ay = J.leftFoot[1];
         for (const [sd, k2] of [['left', l], ['right', 1 - l]]) {

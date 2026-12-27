@@ -12,9 +12,10 @@ export const shared = { env: null, studio: null, uTime: { value: 0 }, uRimColor:
 const PARS = /* glsl */ `
 varying vec3 vZone; varying vec3 vRest; varying vec3 vStrand; varying vec2 vPuv;
 uniform vec3 uA; uniform vec3 uB; uniform vec3 uPat; uniform vec3 uPat2; uniform int uPid; uniform float uPscale; uniform float uRim; uniform vec3 uShade; uniform vec3 uRimColor; uniform float uAoAmt;
-uniform sampler2D uFace; uniform vec4 uFaceRect; uniform vec4 uArm; uniform vec2 uMetalA;
+uniform sampler2D uFace; uniform vec4 uFaceRect; uniform vec4 uArm; uniform vec2 uMetalA; uniform vec4 uJoint; uniform float uNavel; uniform float uBare;
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
+float vn3(vec3 p){ return (vn(p.xy)+vn(p.yz+17.3)+vn(p.zx+41.7))/3.; }
 float aa(float d){ float w=max(fwidth(d),1e-5); return 1.-smoothstep(-w,w,d); }
 float band(float x,float c,float hw){ return aa(abs(x-c)-hw); }
 // 上着の柄は画素ごとに展開し、袖の縫い目で切り替える（uArm: 肩の位置と袖の太さ。骨組みの腕は 50 度下げ）
@@ -36,16 +37,16 @@ const LIGHT = (skin) => `
 	float rawNL = dot( geometryNormal, directLight.direction );
 	float dotNL = saturate( rawNL );
 	vec3 ramp = ${skin ? 'vec3( smoothstep(-.02,.42,rawNL), smoothstep(.0,.56,rawNL), smoothstep(.02,.62,rawNL) )' : 'vec3( smoothstep(.0,.6,rawNL) )'};
-	vec3 irradiance = mix( vec3(dotNL), ramp, .86 ) * directLight.color;`;
+	vec3 irradiance = mix( vec3(dotNL), ramp, .86 ) * directLight.color;${skin ? '\n\tirradiance += vec3(.09,.022,.008) * exp(-pow((rawNL-.1)/.2,2.)) * directLight.color;' : ''}`;
 
 export function toon({ kind = 'cloth', color = '#ffffff', a = '#ffffff', b = '#ffffff', gloss, metal = 0, double = false, face = null, faceRect = [0, 0, 1, 1], studio = kind === 'metal', metalA = null } = {}) {
-  const P = { skin: [0.5, 0.3, '#d98a86'], cloth: [0.62, 0.34, '#8b86b8'], hair: [0.42, 0.4, '#7c6a9c'], shoe: [0.3, 0.35, '#8b86b8'], plastic: [0.2, 0.4, '#8b86b8'], metal: [0.22, 0.25, '#7780a0'], fur: [0.9, 0.55, '#b9a6d6'] }[kind];
+  const P = { skin: [0.5, 0.3, '#dda394'], cloth: [0.62, 0.34, '#8b86b8'], hair: [0.42, 0.4, '#7c6a9c'], shoe: [0.3, 0.35, '#8b86b8'], plastic: [0.2, 0.4, '#8b86b8'], metal: [0.22, 0.25, '#7780a0'], fur: [0.9, 0.55, '#b9a6d6'] }[kind];
   const m = new (kind === 'shoe' || kind === 'plastic' ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ color, roughness: gloss ?? P[0], metalness: kind === 'metal' ? 0.85 : metal, side: double ? THREE.DoubleSide : THREE.FrontSide });
   if (m.isMeshPhysicalMaterial) { m.clearcoat = 0.7; m.clearcoatRoughness = 0.18; }
   m.envMapIntensity = kind === 'metal' ? 1.1 : kind === 'plastic' || kind === 'shoe' ? 0.5 : 0.22;
   m.envMap = studio ? shared.studio : shared.env; if (studio && kind !== 'metal') m.envMapIntensity = 0.9;
-  const u = (m.userData.u = { uA: { value: new THREE.Color(a) }, uB: { value: new THREE.Color(b) }, uPat: { value: new THREE.Color('#fff') }, uPat2: { value: new THREE.Color('#fff') }, uPid: { value: 0 }, uPscale: { value: 1 }, uRim: { value: P[1] }, uShade: { value: new THREE.Color(P[2]) }, uAoAmt: { value: 1 }, uFace: { value: face }, uFaceRect: { value: new THREE.Vector4(...faceRect) }, uArm: { value: new THREE.Vector4() }, uMetalA: { value: new THREE.Vector2(...(metalA || [0, 0])) }, uJig: { value: new THREE.Vector3() }, uJigAt: { value: new THREE.Vector2() }, uFlow: { value: new THREE.Vector3() }, uTime: { value: 0 }, uRimColor: shared.uRimColor });
-  m.defines = { ...(m.defines || {}), ['K_' + kind.toUpperCase()]: 1 }; if (face) m.defines.FACE = 1; if (metalA) m.defines.METAL_A = 1;
+  const u = (m.userData.u = { uA: { value: new THREE.Color(a) }, uB: { value: new THREE.Color(b) }, uPat: { value: new THREE.Color('#fff') }, uPat2: { value: new THREE.Color('#fff') }, uPid: { value: 0 }, uPscale: { value: 1 }, uRim: { value: P[1] }, uShade: { value: new THREE.Color(P[2]) }, uAoAmt: { value: 1 }, uFace: { value: face }, uFaceRect: { value: new THREE.Vector4(...faceRect) }, uArm: { value: new THREE.Vector4() }, uMetalA: { value: new THREE.Vector2(...(metalA || [0, 0])) }, uJoint: { value: new THREE.Vector4() }, uNavel: { value: 0 }, uBare: { value: 0 }, uJig: { value: new THREE.Vector3() }, uJigAt: { value: new THREE.Vector2() }, uFlow: { value: new THREE.Vector3() }, uTime: { value: 0 }, uRimColor: shared.uRimColor });
+  m.defines = { ...(m.defines || {}), ['K_' + kind.toUpperCase()]: 1 }; if (kind === 'skin') m.defines.FACE_K = face ? '.35' : '1.'; if (face) m.defines.FACE = 1; if (metalA) m.defines.METAL_A = 1;
   m.customProgramCacheKey = () => kind + (face ? 'F' : '') + (metalA ? 'M' : '');
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
@@ -60,6 +61,19 @@ export function toon({ kind = 'cloth', color = '#ffffff', a = '#ffffff', b = '#f
 #else
   c0=fabric(c0,clothUv());
   c0=mix(c0,uA,aa(vZone.x)); c0=mix(c0,uB,aa(vZone.y));
+#ifdef K_SKIN
+  { // 血色のむら・関節の赤み・へそ。遠目にはほとんど見えず、寄ると肌らしく見える強さ
+    float fk=FACE_K;
+#ifdef FACE
+    fk=mix(1.,FACE_K,smoothstep(-.03,.02,vRest.y-uFaceRect.y-.012));
+#endif
+    float n1=vn3(vRest*24.), n2=vn3(vRest*95.+5.), n3=vn3(vRest*420.); float nf=clamp(1.3-fwidth(vRest.y)*900.,0.,1.);
+    vec3 warm=c0*vec3(1.03,.88,.84); float ax=abs(vRest.x); vec2 q=vec2(ax,vRest.y)-uJoint.yz; float at=dot(q,vec2(.642788,-.766044)), au=abs(dot(q,vec2(.766044,.642788)));
+    float knee=exp(-pow((vRest.y-uJoint.x)/.032,2.))*smoothstep(.0,.045,vRest.z); float el=step(au,.07)*exp(-pow((at-uJoint.w)/.026,2.))*smoothstep(.0,-.03,vRest.z+.012); float tip=step(au,.12)*smoothstep(.08,.33,at-uJoint.w);
+    float amt=fk*(.5*smoothstep(.42,.66,n1)+.25*(n2-.5))+.5*knee+.5*el+.34*tip; c0=mix(c0,warm,clamp(amt,0.,.85)); c0*=1.+fk*(.05*(n1-.5)+.035*(n2-.5))+.05*(n3-.5)*nf;
+    float nv=exp(-pow(vRest.x/.0032,2.)-pow((vRest.y-uNavel)/.0055,2.))*uBare*step(.02,vRest.z); c0*=1.-.5*nv*vec3(.7,1.,1.); float ab=exp(-pow(vRest.x/.007,2.))*smoothstep(uNavel,uNavel+.03,vRest.y)*smoothstep(uNavel+.12,uNavel+.05,vRest.y)*uBare*step(.02,vRest.z); c0*=1.-.055*ab;
+  }
+#endif
 #endif
 #ifdef FACE
   vec2 fuv=(vRest.xy-uFaceRect.xy)/uFaceRect.zw; if(vRest.z>.02&&fuv.x>0.&&fuv.x<1.&&fuv.y>0.&&fuv.y<1.){ fx=texture2D(uFace,fuv); vec2 ed=min(fuv,1.-fuv); float em=smoothstep(0.,.04,min(ed.x,ed.y))*smoothstep(.02,.03,vRest.z); faceA=em*smoothstep(.12,.5,distance(fx.rgb,c0)); c0=mix(c0,fx.rgb,em); }
@@ -67,6 +81,11 @@ export function toon({ kind = 'cloth', color = '#ffffff', a = '#ffffff', b = '#f
   float ao=mix(1.,vZone.z,uAoAmt); vec3 hue=c0/max(max(c0.r,c0.g),max(c0.b,.02)); c0*=mix(uShade*mix(vec3(1.),hue,.55),vec3(1.),smoothstep(.05,.92,ao));
   diffuseColor.rgb=c0;`)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n#ifdef METAL_A\n{ float ma=aa(vZone.x)*(1.-aa(vZone.y)); metalnessFactor=mix(metalnessFactor,uMetalA.x,ma); roughnessFactor=mix(roughnessFactor,uMetalA.y,ma); }\n#endif')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+#ifdef K_SKIN
+  { float hf=clamp(1.2-fwidth(vRest.y)*1100.,0.,1.); if(hf>0.){ float h=(vn3(vRest*520.)+.5*vn3(vRest*1100.))*.00016*hf*FACE_K; vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),r1=cross(py,normal),r2=cross(normal,px); float dt=dot(px,r1); normal=normalize(abs(dt)*normal-sign(dt)*(dFdx(h)*r1+dFdy(h)*r2)); } }
+#endif`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n#ifdef K_SKIN\nroughnessFactor=mix(.4,.6,vn3(vRest*60.));\n#endif')
       .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(/float dotNL = saturate\( dot\( geometryNormal, directLight\.direction \) \);\s*vec3 irradiance = dotNL \* directLight\.color;/, LIGHT(kind === 'skin')))
       .replace('#include <opaque_fragment>', `
   vec3 Vv=normalize(vViewPosition); float fr=pow(1.-saturate(dot(normal,Vv)),2.6); vec3 upV=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);
