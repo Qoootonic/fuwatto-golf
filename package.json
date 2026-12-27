@@ -11,10 +11,11 @@
     "bake:thumbs": "node tools/bake/clubthumbs.mjs", "bake:caddie": "node tools/bake/caddiethumb.mjs",
     "bake:voice": "python3 tools/bake/voice.py", "bake:music": "node tools/bake/music.mjs",
     "start": "node server/server.mjs",
-    "check": "npm run check:game && npm run check:server && npm run check:chara",
+    "check": "npm run check:game && npm run check:server && npm run check:chara && npm run check:acts",
     "check:game": "node tools/check/physics.mjs",
     "check:server": "node tools/check/server.mjs",
-    "check:chara": "node tools/check/check.mjs"
+    "check:chara": "node tools/check/check.mjs",
+    "check:acts": "node tools/check/acts.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

@@ -11,6 +11,7 @@ import { Roster, snapshot, clean } from '../core/roster.js';
 import { SKINS, FRINGE } from '../core/catalog.js';
 import { PATTERNS as PATTERNS_FOR } from '../core/materials.js';
 import { SHAPE } from '../core/shape.js';
+import { ACTS } from '../core/emotes.js';
 import { makeUI } from './ui.js';
 
 let hook = () => {}; const $ = (i) => document.getElementById(i), msg = (t, k) => hook(t, k);
@@ -27,7 +28,7 @@ class App {
     const G = getGfx(), canvas = G.canvas; this.renderer = G.r; this.off = new AbortController();
     this.stage = makeStage(G.env); this.cam = new THREE.PerspectiveCamera(24, 1, 0.05, 80); this.cam.position.set(0.5, 1.25, 6);
     const c = (this.ctl = new OrbitControls(this.cam, canvas)); c.enableDamping = true; c.dampingFactor = 0.1; c.minDistance = 0.35; c.maxDistance = 18; c.maxPolarAngle = Math.PI * 0.56; c.target.set(0, 0.9, 0); c.addEventListener('start', () => (this.fly = null));
-    this.club = 'driver'; this.clubColors = {}; this.roster = new Roster(); this.mix = new Set(['hair', 'face', 'skin', 'wear', 'acc']); this.mode = 'idle'; this.t = 0; this.playing = false; this.speed = 1; this.loop = true; this.who = 'both'; this.chars = [];
+    this.club = 'driver'; this.clubColors = {}; this.roster = new Roster(); this.mix = new Set(['hair', 'face', 'skin', 'wear', 'acc', 'act']); this.mode = 'idle'; this.t = 0; this.playing = false; this.speed = 1; this.loop = true; this.who = 'both'; this.chars = [];
     const prog = {}, on = (k) => (e) => { prog[k] = e; msg('キャラを準備しています…', (0.1 + ((prog.mina || 0) + (prog.ren || 0)) * 0.42)); };
     msg('クラブを準備しています…', 0.05); const { heads } = await loadClubHeads(); this.heads = heads;
     const D = this.drafts(); for (const ch of await Promise.all(Object.keys(CHARACTERS).map((id) => Character.load(id, heads, on(id), D[id]?.data)))) { Object.assign(ch, D[ch.id]?.meta || {}); this.add(ch); }
@@ -72,10 +73,13 @@ class App {
   async saveChar(c, fresh) { await c.ready(); const name = (c.saveName || '').trim() || `${c.name}${this.roster.list.length + 1}`; const base = { id: fresh ? undefined : c.saveId, name, thumb: this.thumb(c) }; let e; try { e = c.builtin ? this.roster.put({ ...snapshot(c), ...base }) : await this.roster.putModel({ ...c.opt, ...base }, c.saveId && !fresh ? null : c.buf); } catch (q) { return '保存できませんでした。モデルが大きすぎるか、この端末では大きなデータを残せない設定です'; } c.saveId = e.id; c.saveName = name; return this.roster.ok ? `「${name}」を保存しました` : `「${name}」を一覧に入れましたが、この端末には残せません。下の「控えを作る」で文字を控えてください`; }
   thumb(c) { // 顔まわりを小さな絵にする
     const V = this.chars.map((q) => q.root.visible), m = c.mode, cam = new THREE.PerspectiveCamera(20, this.cam.aspect, 0.05, 60), cv = document.createElement('canvas'), S = 132; try {
-      this.chars.forEach((q) => (q.root.visible = q === c)); c.mode = 'idle'; c.update(0); c.root.updateMatrixWorld(true); const h = c.h.p.head.clone().multiplyScalar(c.scale); h.x += c.root.position.x; const land = innerWidth > innerHeight, d = 1.75 * (land ? 1 : innerHeight / innerWidth);
+      this.chars.forEach((q) => (q.root.visible = q === c)); c.calm(); c.mode = 'idle'; c.update(0); c.root.updateMatrixWorld(true); const h = c.h.p.head.clone().multiplyScalar(c.scale); h.x += c.root.position.x; const land = innerWidth > innerHeight, d = 1.75 * (land ? 1 : innerHeight / innerWidth);
       cam.position.set(h.x + d * 0.2, h.y + 0.05, h.z + d); cam.lookAt(h.x, h.y + 0.04, h.z); this.renderer.render(this.stage.scene, cam); const q = this.renderer.domElement, s = Math.min(q.width, q.height); cv.width = cv.height = S; cv.getContext('2d').drawImage(q, (q.width - s) / 2, (q.height - s) / 2, s, s, 0, 0, S, S); return cv.toDataURL('image/jpeg', 0.82);
     } catch { return ''; } finally { this.chars.forEach((q, i) => (q.root.visible = V[i])); c.mode = m; }
   }
+  // ── 喜怒哀楽 ── kinds を順番に見せる
+  show(...kinds) { this.playlist = kinds; this.active.calm(); if (!this.active.root.visible) return; this.camTo('act'); }
+  setAct(c, o) { this.push(c); c.acts = { ...c.acts, ...o }; if (!c.builtin) c.opt.acts = c.acts; }
   // 作りかけも覚えておく
   keep() { try { localStorage.setItem('fuwatto-golf.draft.v1', JSON.stringify(this.chars.filter((c) => c.builtin).map((c) => ({ ...snapshot(c), saveId: c.saveId, saveName: c.saveName, presetName: c.presetName })))); } catch { /* 残せない環境では何もしない */ } }
   drafts() { const o = {}; try { for (const d of JSON.parse(localStorage.getItem('fuwatto-golf.draft.v1') || '[]')) { const k = clean(d); if (k) o[d.base] = { data: k, meta: { saveId: d.saveId, saveName: typeof d.saveName === 'string' ? d.saveName.slice(0, 12) : '', presetName: d.presetName } }; } } catch { /* 壊れていれば最初の姿で始める */ } return o; }
@@ -97,6 +101,7 @@ class App {
     if (has('face')) { const P = {}; for (const k in PARTS) if (R() < 0.6) P[k] = pick(Object.keys(PARTS[k].items).filter((q) => !(k === 'brows' && q === 'none'))); if (R() < 0.7) delete P.pupil; const u = () => Math.round((R() * 1.6 - 0.8) * 10) / 10, marks = Object.keys(MARKS).filter((k) => (/stubble|goatee/.test(k) ? !F && R() < 0.12 : R() < 0.09)), eye = hsl(R(), 0.6 + R() * 0.3, 0.38 + R() * 0.16); c.look = { ...c.look, face: pick(Object.keys(FACES)), parts: P, marks, eye, eyeL: R() < 0.07 ? hsl(R(), 0.8, 0.48) : null, size: u(), gap: u(), high: u(), blush: Math.round(R() * 14) / 10, lip: F && R() < 0.4 ? pick(Object.values(LIPS)) : null, shadow: F && R() < 0.3 ? pick(Object.values(SHADOWS)) : null }; }
     if (has('skin')) c.look.skin = pick(Object.values(SKINS));
     c.presetName = null; c.saveId = null; c.saveName = '';
+    if (has('act')) c.acts = Object.fromEntries(Object.entries(ACTS).map(([k, a]) => [k, pick(Object.keys(a))]));
     if (has('body')) { const G = SHAPE[c.gender], u = (k) => Math.round((R() + R() - 1) * k * 20) / 20; c.setShape({ height: Math.round(G.base + (R() + R() - 1) * (G.height[1] - G.base)), build: u(0.9), waist: u(0.8), arms: u(0.5), legs: u(0.5) }); } else c.refresh();
   }
   // ── カメラ ──
@@ -106,8 +111,9 @@ class App {
   }
   dist(H, W) { const f = this.free, t = Math.tan((this.cam.fov * Math.PI) / 360); return Math.max((H / 2 / t) * (innerHeight / f.h), (W / 2 / t) * (innerHeight / f.w)); }
   camTo(k, now) {
-    const c = this.active, P = Object.fromEntries(['head', 'leftHand'].map((b) => [b, c.h.p[b].clone().multiplyScalar(c.scale)])), x = c.root.position.x, sw = this.mode === 'swing', both = this.who === 'both', v = new THREE.Vector3(), H = both ? Math.max(...this.chars.map((q) => q.h.p.head.y * q.scale)) : P.head.y; let tgt, dir, d;
+    const c = this.active, P = { leftHand: c.h.p.leftHand.clone().multiplyScalar(c.scale), head: (c.act ? c.h.restPos : c.h.p).head.clone().multiplyScalar(c.scale) }, x = c.root.position.x, sw = this.mode === 'swing', both = this.who === 'both', v = new THREE.Vector3(), H = both ? Math.max(...this.chars.map((q) => q.h.p.head.y * q.scale)) : P.head.y; let tgt, dir, d;
     if (k === 'face') { tgt = v.copy(P.head).add(new THREE.Vector3(x, 0.09, 0)); dir = new THREE.Vector3(0.22, 0.03, 1).applyQuaternion(c.h.q.head); d = this.dist(0.5, 0.42); }
+    else if (k === 'act') { tgt = new THREE.Vector3(x, H * 0.72, 0); dir = new THREE.Vector3(0.16, 0.08, 1); d = this.dist(2.9 * (H / 1.5), 2.2); }
     else if (k === 'hand') { tgt = v.copy(P.leftHand).add(new THREE.Vector3(x, -0.04, 0)); dir = new THREE.Vector3(0.35, 0.25, 1); d = this.dist(0.42, 0.42); }
     else if (k === 'head') { const o = c.club.getObjectByName('head'); tgt = o.getWorldPosition(v.clone()); tgt.y += 0.04; dir = new THREE.Vector3(0.7, 0.6, 1); d = this.dist(0.34, 0.34); }
     else { const n = this.chars.length; tgt = new THREE.Vector3(both ? 0 : x + (sw ? 0.05 : 0.08), H * (sw ? 0.64 : 0.585), sw ? 0.25 : 0.05); dir = { front: [0.12, 0.07, 1], side: sw ? [-1, 0.1, 0.02] : [1, 0.08, 0.1], back: [-0.15, 0.1, -1] }[k]; dir = new THREE.Vector3(...dir); d = this.dist((sw ? 2.6 : 2.15) * (H / 1.5), both ? n * (sw ? 2.8 : 1.02) + 0.2 : sw ? 2.3 : 1.2); }
@@ -116,6 +122,7 @@ class App {
   frame() {
     const n = performance.now(), dt = Math.min(0.05, (n - this.clock) / 1000); this.clock = n; if (this.busy) return; if (this.rig) { this.rig.render(); return; }
     if (this.mode === 'swing' && this.playing) { this.t += dt * this.speed; if (this.t >= this.dur + (this.loop ? 0.5 : 0)) { if (this.loop) this.t = 0; else { this.t = this.dur; this.playing = false; } } this.ui.upd(); }
+    if (this.playlist?.length && this.mode === 'idle' && !this.active.act) { const k = this.playlist.shift(); this.active.emote(k, { lv: 2, delay: 0.25 }); this.ui.acting(k); }
     for (const c of this.chars) { if (!c.root.visible) { if (c.sk) c.sk.visible = false; continue; } if (c.sk) c.sk.visible = true; c.t = Math.min(this.t, c.duration); c.update(this.mode === 'swing' ? (this.playing ? dt * this.speed : dt * 0.5) : dt); this.props(c); }
     $('info').textContent = this.mode === 'swing' ? `${CLUBS[this.club].label}\n${this.active.phase}` : '';
     if (this.fly) { const k = 1 - Math.pow(0.0015, dt * 1.6); this.cam.position.lerp(this.fly.p, k); this.ctl.target.lerp(this.fly.t, k); if (this.cam.position.distanceTo(this.fly.p) < 0.004) this.fly = null; }

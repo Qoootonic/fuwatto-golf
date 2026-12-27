@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { Humanoid } from './humanoid.js';
-import { Swinger, joy, joyEnd } from './swing.js';
+import { Swinger } from './swing.js';
+import { smooth } from './math.js';
+import { ACTS, actsOf, cleanActs, relax } from './emotes.js';
+import { MoodFx } from './moodfx.js';
 import { Springs } from './springs.js';
 import { Face, FACE_RECT } from './face.js';
 import { toon, setPattern } from './materials.js';
@@ -29,16 +32,24 @@ class Base {
   get duration() { return this.sw.duration(this.clubId, this.spec); }
   get ball() { return this.sw.setup(this.clubId, this.spec).ball; }
   update(dt) {
-    this.time += dt; const j = this.joy; if (j && (j.t += dt) > joyEnd(j.n, j.hi)) this.joy = null; const r = this.mode === 'idle' ? this.sw.idle(this.clubId, this.spec, this.time, this.gender === 'male' ? 1 : 0, this.joy ? joy(j.t, j.n, j.hi) : null) : this.sw.pose(this.clubId, this.spec, this.t);
-    this.phase = r.phase; this.h.apply(); this.after?.(dt); return r;
+    this.time += dt; const e = this.act, t0 = e?.t; if (e && ((e.t += dt) > e.len || this.mode !== 'idle')) this.calm(); const a = this.act, v = this.gender === 'male' ? 1 : 0, t = a && Math.max(0, a.t), P = a?.def.pose && relax(a.def.pose(t, a.lv), t, a.len); let r;
+    if (P) r = this.sw.act(this.clubId, this.spec, this.time, v, P, smooth(0, 0.22, t) * (1 - smooth(a.len - 0.4, a.len, t))); else r = this.mode === 'idle' ? this.sw.idle(this.clubId, this.spec, this.time, v, a ? a.def.hop(t, a.lv) : null) : this.sw.pose(this.clubId, this.spec, this.t);
+    const g = this.h.root, W = P && this.sw.whole; if (W) { g.quaternion.copy(W.q); g.position.copy(W.p); this.moved = true; } else if (this.moved) { g.quaternion.identity(); g.position.set(0, 0, 0); this.moved = false; }
+    this.phase = r.phase; this.h.apply(); if (P?.flat || P?.toss) { const m = this.sw.juggle(this.clubId, this.spec, P, g.quaternion.clone().multiply(this.h.q.leftHand)); this.club.position.copy(m.p); this.club.quaternion.copy(m.q); this.loose = true; } else if (this.loose) this.grab();
+    this.after?.(dt); if (a || this.fx?.live.length) { const k = this.h.m.height / 1.41, p = (b, y) => this.h.p[b].clone().applyMatrix4(g.matrix).add(new THREE.Vector3(0, y * k, 0)); (this.fx ??= new MoodFx(this.root)).step(dt, a?.def.fx, t0, a?.t, { head: p('head', 0.06), body: p('spine', 0), foot: new THREE.Vector3(0, 0, 0) }, k); }
+    return r;
   }
+  grab() { const m = this.sw.mount(this.clubId, this.spec); this.club.position.copy(m.p); this.club.quaternion.copy(m.q); this.loose = false; }
+  // 喜怒哀楽: kind = joy | anger | sad | fun, lv = 1〜3（大きいほど派手）, id を省くと、このキャラに決めた動き。長さ(秒)を返す
+  emote(kind, { lv = 1, delay = 0, id = this.acts[kind] } = {}) { this.calm(); const def = ACTS[kind][id]; this.act = { def, lv, t: -delay, len: typeof def.len === 'function' ? def.len(lv) : def.len }; return delay + this.act.len; }
+  calm() { this.act = null; this.fx?.stop(); if (this.loose) this.grab(); }
 }
 
 export class Character extends Base {
   // data を渡すと、最初からその姿で読み込む（余計な服を読まない）
   static async load(id, heads, onProgress, data) { const c = new Character(id, heads); await c.init(onProgress, data); return c; }
   async init(onProgress, data) {
-    const def = (this.def = CHARACTERS[this.id]); this.gender = def.gender; this.name = def.name; this.builtin = true;
+    const def = (this.def = CHARACTERS[this.id]); this.gender = def.gender; this.name = def.name; this.builtin = true; this.acts = actsOf(def.gender);
     const { scene, meshes, extras } = await loadBuiltin(def.model + '/_core', (e) => onProgress?.(e.total ? 0.3 * e.loaded / e.total : 0.15)); this.meshes = meshes; this.extras = extras; this.scene3 = scene; this.onProgress = onProgress; this.have = new Set(); this.lost = new Set();
     this.bones = {}; scene.traverse((o) => { if (o.isBone) this.bones[o.userData.name || o.name] = o; });
     this.springs = new Springs(extras.springTails, (n) => this.bones[n] || this.bones[THREE.PropertyBinding.sanitizeNodeName(n)]);
@@ -72,7 +83,7 @@ export class Character extends Base {
   }
   // 服の読み込みがすべて終わるまで待つ
   async ready() { while (this.pending) await this.pending; }
-  dispose() { this.root.removeFromParent(); this.club?.userData.dispose(); const done = new Set(); this.root.traverse((o) => { if (o.isMesh) { if (!done.has(o.geometry) && !this.isClub(o)) o.geometry.dispose(); done.add(o.geometry); for (const m of [].concat(o.material)) m.dispose(); } if (o.isSkinnedMesh) o.skeleton.dispose(); }); this.face?.dispose?.(); }
+  dispose() { this.fx?.dispose(); this.root.removeFromParent(); this.club?.userData.dispose(); const done = new Set(); this.root.traverse((o) => { if (o.isMesh) { if (!done.has(o.geometry) && !this.isClub(o)) o.geometry.dispose(); done.add(o.geometry); for (const m of [].concat(o.material)) m.dispose(); } if (o.isSkinnedMesh) o.skeleton.dispose(); }); this.face?.dispose?.(); }
   get heightCm() { return Math.round(this.shape.height || SHAPE[this.gender].base); }
   setShape(s) { // 身長: 標準の体格で動きを計算し、クラブごと拡大縮小する（握りと構えが崩れない）
     Object.assign(this.shape, s); const k = this.heightCm / SHAPE[this.gender].base;
@@ -81,7 +92,7 @@ export class Character extends Base {
     this.refresh();
   }
   preset(name) { const p = this.def.presets[name]; this.presetName = name; this.outfit = JSON.parse(JSON.stringify(p)); this.look = { ...(this.look || { eye: this.def.eye, skin: this.def.skin, face: 'std', parts: {} }) }; this.refresh(); }
-  apply(d) { this.presetName = null; this.outfit = JSON.parse(JSON.stringify(d.outfit)); this.look = JSON.parse(JSON.stringify(d.look)); this.setShape({ ...DEFAULT_SHAPE, ...d.shape }); }
+  apply(d) { this.presetName = null; this.outfit = JSON.parse(JSON.stringify(d.outfit)); this.look = JSON.parse(JSON.stringify(d.look)); if (d.acts) this.acts = cleanActs(d.acts, this.gender); this.setShape({ ...DEFAULT_SHAPE, ...d.shape }); }
   meshName(slot) { const o = this.outfit[slot]; return o ? (slot === 'glove' ? 'glove' : slot + '_' + o.id) : null; }
   refresh() { // 着せ替えの反映
     const O = tidy(this.outfit, this.gender), M = this.meshes, G = SHAPE[this.gender]; if (this.gender === 'female') O.fringe ??= FRINGE_OF[O.hair.id] || 'sweep';
@@ -103,19 +114,19 @@ export class Character extends Base {
     this.skin.userData.u.uBare.value = swimT ? 1 : 0; this.skin.color.set(this.look.skin); this.headMat.color.set(this.look.skin);
     const brow = new THREE.Color(O.hair?.c || '#553').lerp(new THREE.Color('#2b1520'), this.gender === 'male' ? 0.45 : 0.4), lash = brow.clone().lerp(new THREE.Color('#1c1026'), 0.72); const key = brow.getHexString() + JSON.stringify(this.look); if (this.faceKey !== key) { this.faceKey = key; this.face.redraw({ ty, eye: this.look.eye, eyeL: this.look.eyeL, lip: this.look.lip, shadow: this.look.shadow, skin: this.look.skin, brow: '#' + brow.getHexString(), lash: '#' + lash.getHexString() }); }
   }
-  setExpr(e) { this.headMat.userData.u.uFace.value = this.face.tex[e] || this.face.tex.open; }
+  setExpr(e) { this.headMat.userData.u.uFace.value = this.face.get(e); }
   after(dt) {
     // まばたきと表情
     this.blink -= dt; if (this.blink < -0.16) this.blink = 1.8 + Math.random() * 3.5; const bl = this.blink < 0 ? (this.blink > -0.04 || this.blink < -0.12 ? 'half' : 'closed') : null;
     const T = this.mode === 'swing' ? this.phase : ''; const e = /フィニッシュ/.test(T) ? 'happy' : /トップ|ダウン|タメ|インパクト/.test(T) ? 'focus' : /アドレス|テイク|静止|ハーフ/.test(T) ? 'down' : 'open';
-    this.setExpr(this.mood || (e === 'focus' ? e : bl || e));
+    const A = this.act, f = A && A.t > 0.05 && (typeof A.def.face === 'function' ? A.def.face(A.t) : A.def.face); this.setExpr(f || this.mood || (e === 'focus' ? e : bl || e));
     // 髪
     const P = this.h.p, W = (v) => v.clone().applyMatrix4(this.h.root.matrixWorld), k = this.extras.headH / 0.252; const cap = (a, b, r) => { const p = W(a), d = W(b).sub(p); return { p, d, a: 1, l2: d.lengthSq(), r: r * this.scale }; };
     const up = P.upperChest.clone().sub(P.chest), M = this.gender === 'male' ? 1.25 : 1;
     this.springs.col = [cap(P.neck, P.head, 0.05 * k), cap(P.chest, P.upperChest.clone().add(up.multiplyScalar(0.4)), 0.1 * M), cap(P.leftShoulder, P.leftUpperArm, 0.058 * M), cap(P.rightShoulder, P.rightUpperArm, 0.058 * M), cap(P.leftUpperArm, P.leftLowerArm, 0.048 * M), cap(P.rightUpperArm, P.rightLowerArm, 0.048 * M)];
     // 体の揺れと、短い髪・前髪のなびき
-    if (this.warp) { this.jig.reset(); this.flow.reset(); } this.uTime.value = this.time; const at = (b, y, z) => new THREE.Vector3(0, y, z).applyQuaternion(this.h.q[b]).add(P[b]).applyMatrix4(this.h.root.matrixWorld);
-    if (this.gender === 'female') this.jig.step(dt, at('upperChest', -0.03, 0.07), this.h.q.upperChest, this.shape.sway * (1 + 0.35 * this.shape.bust)); this.flow.step(dt, at('head', 0.1, 0), this.h.q.head);
+    if (this.warp) { this.jig.reset(); this.flow.reset(); } this.uTime.value = this.time; const RQ = (q) => this.h.root.quaternion.clone().multiply(q), at = (b, y, z) => new THREE.Vector3(0, y, z).applyQuaternion(this.h.q[b]).add(P[b]).applyMatrix4(this.h.root.matrixWorld);
+    if (this.gender === 'female') this.jig.step(dt, at('upperChest', -0.03, 0.07), RQ(this.h.q.upperChest), this.shape.sway * (1 + 0.35 * this.shape.bust)); this.flow.step(dt, at('head', 0.1, 0), RQ(this.h.q.head));
     if (this.warp) { this.springs.reset(); for (let i = 0; i < 40; i++) this.springs.step(1 / 60, this.meshName('hair'), this.time, 0); this.warp = false; }
     this.springs.step(dt, this.meshName('hair'), this.time);
   }
@@ -124,10 +135,10 @@ export class Character extends Base {
 // 外部 GLB（AI で作ったモデルなど）。骨さえ入っていれば同じ動き・同じクラブが使える
 export class ExternalCharacter extends Base {
   static async load(url, heads, opt = {}) {
-    const c = new ExternalCharacter(opt.id || 'external', heads), g = await gltf.loadAsync(url); c.name = opt.name || '外部モデル'; c.gender = opt.gender || 'female'; c.opt = opt;
+    const c = new ExternalCharacter(opt.id || 'external', heads), g = await gltf.loadAsync(url); c.name = opt.name || '外部モデル'; c.gender = opt.gender || 'female'; c.acts = cleanActs(opt.acts, c.gender); c.opt = opt;
     let model = g.scene; if (opt.joints) model = autoRig(g.scene, opt); // 骨の無いモデルは、置いた目印から骨を入れる
     model.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
     c.bind(new Humanoid(model, opt.joints ? {} : { height: opt.height ?? 1.65, yaw: ((opt.yaw || 0) * Math.PI) / 180, bones: opt.bones })); c.rigged = !!opt.joints; c.sw.headR = 0.098 * (opt.height ?? 1.65); return c;
   }
-  dispose() { this.root.removeFromParent(); this.club?.userData.dispose(); this.root.traverse((o) => { if (o.isMesh && !this.isClub(o)) { o.geometry.dispose(); for (const m of [].concat(o.material)) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose(); } } }); }
+  dispose() { this.fx?.dispose(); this.root.removeFromParent(); this.club?.userData.dispose(); this.root.traverse((o) => { if (o.isMesh && !this.isClub(o)) { o.geometry.dispose(); for (const m of [].concat(o.material)) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose(); } } }); }
 }

@@ -5,10 +5,11 @@ import { putModel, delModel, getModel } from './models.js';
 import { Character, ExternalCharacter } from './character.js';
 import { CHARACTERS, SLOTS, FRINGE, items, SKINS } from './catalog.js';
 import { PATTERNS } from './materials.js';
+import { cleanActs, actsOf } from './emotes.js';
 import { SHAPE, DEFAULT_SHAPE } from './shape.js';
 import { FACES, PARTS, MARKS } from './looks.js';
 const col = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d), num = (v, a, b, d) => (Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d), copy = (o) => JSON.parse(JSON.stringify(o));
-export const snapshot = (c) => copy({ base: c.id, outfit: c.outfit, look: c.look, shape: c.shape });
+export const snapshot = (c) => copy({ base: c.id, outfit: c.outfit, look: c.look, shape: c.shape, acts: c.acts });
 // 外から来た文字も通るので、知っている項目だけを拾う
 export function clean(d) {
   const def = CHARACTERS[d?.base]; if (!def) return null; const G = SHAPE[def.gender], O = {}, l = d.look || {}, s = d.shape || {}, first = Object.values(def.presets)[0];
@@ -18,17 +19,17 @@ export function clean(d) {
   if (Number.isFinite(l.blush)) look.blush = num(l.blush, 0, 2, 1); if (Array.isArray(l.marks)) look.marks = l.marks.filter((m) => Object.hasOwn(MARKS, m));
   for (const k in PARTS) if (Object.hasOwn(PARTS[k].items, l.parts?.[k])) look.parts[k] = l.parts[k];
   const shape = { ...DEFAULT_SHAPE }; for (const k in shape) shape[k] = k === 'height' ? (s.height ? num(s.height, ...G.height, 0) : 0) : k === 'sway' ? num(s.sway, 0, 1, 0.5) : num(s[k], -1, 1, 0);
-  return { base: d.base, outfit: O, look, shape };
+  return { base: d.base, outfit: O, look, shape, acts: cleanActs(d.acts, def.gender) };
 }
 const pic = (t) => (/^data:image\/(jpeg|png);base64,[\w+/=]+$/.test(t) && t.length < 60000 ? t : ''), nm = (n, d) => String(n || d).slice(0, 12), JN = ['chin', 'neck', 'shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle'];
 export const cleanJoints = (j) => { if (!j || typeof j !== 'object') return null; const o = {}; for (const s of ['L', 'R']) for (const k of JN) { const v = j[s]?.[k]; if (!Array.isArray(v) || v.length !== 3 || !v.every((n) => Number.isFinite(n) && Math.abs(n) < 5)) return null; (o[s] ??= {})[k] = v; } return o; };
 const entry = (id, e) => {
   if (!e || !/^[\w-]{1,40}$/.test(id)) return null;
-  if (e.kind === 'model') return { id, kind: 'model', name: nm(e.name, 'AIキャラ'), thumb: pic(e.thumb), gender: e.gender === 'male' ? 'male' : 'female', height: num(e.height, 1.2, 2.1, 1.65), yaw: num(e.yaw, -360, 360, 0), pitch: num(e.pitch, -360, 360, 0), joints: cleanJoints(e.joints), t: e.t || 0 };
+  if (e.kind === 'model') return { id, kind: 'model', name: nm(e.name, 'AIキャラ'), thumb: pic(e.thumb), gender: e.gender === 'male' ? 'male' : 'female', acts: cleanActs(e.acts, e.gender), height: num(e.height, 1.2, 2.1, 1.65), yaw: num(e.yaw, -360, 360, 0), pitch: num(e.pitch, -360, 360, 0), joints: cleanJoints(e.joints), t: e.t || 0 };
   const d = clean(e); return d && { ...d, id, kind: 'studio', name: nm(e.name, CHARACTERS[d.base].name), thumb: pic(e.thumb), t: e.t || 0 };
 };
 // はじめから居る 2 人
-export const STARTERS = Object.entries(CHARACTERS).map(([base, d]) => ({ id: base, kind: 'studio', name: d.name, starter: true, thumb: `./thumbs/${base}.jpg`, base, outfit: Object.values(d.presets)[0], look: { eye: d.eye, skin: d.skin, face: 'std', parts: {} }, shape: { ...DEFAULT_SHAPE } }));
+export const STARTERS = Object.entries(CHARACTERS).map(([base, d]) => ({ id: base, kind: 'studio', name: d.name, starter: true, thumb: `./thumbs/${base}.jpg`, base, outfit: Object.values(d.presets)[0], look: { eye: d.eye, skin: d.skin, face: 'std', parts: {} }, shape: { ...DEFAULT_SHAPE }, acts: actsOf(d.gender) }));
 export class Roster {
   get ok() { return save.ok; }
   get list() { return save.list('char/').map(([id, e]) => entry(id, e)).filter(Boolean).sort((a, b) => a.t - b.t); }

@@ -3,6 +3,7 @@ import { PATTERNS, TWO } from '../core/materials.js';
 import { CLUBS } from '../core/clubspec.js';
 import { SPECIALS } from '../core/specials.js';
 import { SHAPE, DEFAULT_SHAPE } from '../core/shape.js';
+import { ACTS, KINDS, NATURES } from '../core/emotes.js';
 import { save } from '../core/save.js';
 import { FACES, PARTS, MARKS, LIPS, SHADOWS, faceParams } from '../core/looks.js';
 const $ = (i) => document.getElementById(i);
@@ -14,12 +15,12 @@ const ICON = { play: '<svg viewBox="0 0 24 24"><path d="M7 4l14 8-14 8z"/></svg>
 
 export function makeUI(app) {
   let tab = 'chara', msg = '', armDel = null, slot = 'hair', colorKey = 'c';
-  const TABS = { chara: 'キャラ', wear: '服', face: '顔', body: '体型', club: 'クラブ', swing: 'スイング' };
+  const TABS = { chara: 'キャラ', wear: '服', face: '顔', body: '体型', act: 'アクション', club: 'クラブ', swing: 'スイング' };
   const seg = () => $('who').replaceChildren(...app.whoList().map(([k, l]) => el('button', { 'aria-pressed': app.who === k, onclick: () => { app.setWho(k); draw(); } }, l)));
   $('cams').replaceChildren(...Object.entries({ front: '正面', side: '横', back: '後ろ', face: '顔', hand: '手元' }).map(([k, l]) => el('button', { onclick: () => app.camTo(k) }, l)));
   $('fold').onclick = () => { $('panel').classList.toggle('shut'); app.layout(); };
   const count = () => `保存したキャラ（${app.roster.list.length}人・${save.label}）`;
-  const draw = () => { seg(); $('tabs').replaceChildren(...Object.entries(TABS).map(([k, l]) => el('button', { role: 'tab', 'aria-selected': (tab === 'check' ? 'swing' : tab) === k, onclick: () => { const was = tab; tab = k; msg = ''; armDel = null; $('panel').classList.remove('shut'); app.setMode(k === 'swing' ? 'swing' : 'idle'); if (k === 'face') { if (app.who === 'both') app.setWho(app.active.id); app.camTo('face'); } else if (was === 'face') app.camTo('front'); draw(); app.layout(); $('body').scrollTop = 0; } }, l))); $('body').replaceChildren(...{ chara, wear, face, body, club, swing, check }[tab]()); };
+  const draw = () => { seg(); $('tabs').replaceChildren(...Object.entries(TABS).map(([k, l]) => el('button', { role: 'tab', 'aria-selected': (tab === 'check' ? 'swing' : tab) === k, onclick: () => { const was = tab; tab = k; msg = ''; armDel = null; $('panel').classList.remove('shut'); app.setMode(k === 'swing' ? 'swing' : 'idle'); if (k === 'face') { if (app.who === 'both') app.setWho(app.active.id); app.camTo('face'); } else if (k === 'act') { if (app.who === 'both') app.setWho(app.active.id); app.camTo('act'); } else if (was === 'face' || was === 'act') { app.playlist = null; app.camTo('front'); } draw(); app.layout(); $('body').scrollTop = 0; } }, l))); $('body').replaceChildren(...{ chara, wear, face, body, act, club, swing, check }[tab]()); };
   const active = () => app.active;
   const pick = () => (app.who === 'both' ? [el('div', { className: 'row' }, ...app.chars.filter((c) => c.builtin).map((c) => chip(c.name, app.active === c, () => { app.active = c; draw(); })))] : []);
 
@@ -29,7 +30,7 @@ export function makeUI(app) {
     if (c.builtin) {
       const name = el('input', { type: 'text', id: 'cname', maxLength: 12, placeholder: '名前（12文字まで）', value: c.saveName || '', 'aria-label': 'キャラの名前', oninput: (e) => { c.saveName = e.target.value; } });
       out.push(el('h2', {}, 'おまかせで作る'), el('div', { className: 'row' }, chip('おまかせ', false, () => { app.random(c); draw(); }, 'go'), chip('ひとつ戻す', false, () => { say(app.undo(c) ? '' : 'これ以上は戻せません'); }), chip('見本に戻す', false, () => { app.push(c); c.apply(app.fresh(c)); draw(); })),
-        el('p', { className: 'note' }, 'おまかせで変えるところ'), el('div', { className: 'row' }, ...Object.entries({ hair: '髪', face: '顔', skin: '肌', wear: '服', acc: '小物', body: '体型' }).map(([k, l]) => chip(l, app.mix.has(k), () => { app.mix.has(k) ? app.mix.delete(k) : app.mix.add(k); draw(); }))),
+        el('p', { className: 'note' }, 'おまかせで変えるところ'), el('div', { className: 'row' }, ...Object.entries({ hair: '髪', face: '顔', skin: '肌', wear: '服', acc: '小物', body: '体型', act: 'アクション' }).map(([k, l]) => chip(l, app.mix.has(k), () => { app.mix.has(k) ? app.mix.delete(k) : app.mix.add(k); draw(); }))),
         el('h2', {}, 'キャラとして保存'), el('div', { className: 'row' }, name, c.saveId && R.list.some((e) => e.id === c.saveId) ? chip('上書き', false, async () => say(await app.saveChar(c, false)), 'main') : null, chip('新しく保存', false, async () => say(await app.saveChar(c, true)), c.saveId ? '' : 'main')));
     }
     else {
@@ -87,6 +88,13 @@ export function makeUI(app) {
       row('sp', 'お尻の大きさ', -1, 1, 0.05, s.hips, pct, true, (v) => c.setShape({ hips: v })), el('div', { className: 'row' }, chip('標準に戻す', false, () => { c.setShape({ ...DEFAULT_SHAPE }); draw(); }), chip('正面', false, () => app.camTo('front')), chip('横', false, () => app.camTo('side'))),
       el('p', { className: 'note' }, '服も体型に合わせて変わります。身長を変えると、クラブの長さと構えも合わせ直します。')];
   }
+  function act() { // 喜怒哀楽
+    const c = active(), A = c.acts, same = (n) => Object.keys(KINDS).every((k) => n[k] === A[k]), all = Object.keys(KINDS);
+    return [...pick(), el('p', { className: 'note' }, '押すと、その場で動いて見せます。保存すると、ゲームでもこの動きをします。'), el('h2', {}, '性格（4つまとめて選ぶ）'), el('div', { className: 'scroll' }, ...Object.entries(NATURES).map(([n, o]) => chip(n, same(o), () => { app.setAct(c, o); app.show(...all); draw(); }))),
+      ...Object.entries(KINDS).flatMap(([k, [ch, l, when]]) => [el('h2', { className: 'kind ' + k }, el('i', {}, ch), l, el('small', {}, when)), el('div', { className: 'scroll' }, ...Object.entries(ACTS[k]).map(([id, a]) => chip(a.name, A[k] === id, () => { if (A[k] !== id) app.setAct(c, { [k]: id }); app.show(k); draw(); })))]),
+      el('div', { className: 'row', style: 'margin-top:8px' }, chip('4つ続けて見る', false, () => app.show(...all), 'go'))];
+  }
+  const acting = (k) => { for (const e of document.querySelectorAll('.kind')) e.classList.toggle('now', e.classList.contains(k)); };
   const clubRow = () => el('div', { className: 'row' }, ...Object.entries(CLUBS).map(([k, s]) => chip(s.label, app.club === k, () => { app.setClub(k); draw(); })));
   function club() {
     const cc = app.clubColors[app.club] || (app.clubColors[app.club] = {}), D = { driver: { head: ['ヘッド', '#1c3fd6'], trim: ['ライン', '#ffd23c'], shaft: ['シャフト', '#c3cad6'], grip: ['グリップ', '#20242f'] }, iron: { head: ['ヘッド', '#c6cad2'], trim: ['バッジ', '#ff4f5e'], shaft: ['シャフト', '#c3cad6'], grip: ['グリップ', '#20242f'] }, putter: { head: ['ヘッド', '#d2ccc0'], trim: ['目印', '#17b8a6'], shaft: ['シャフト', '#c3cad6'], grip: ['グリップ', '#17b8a6'] }, fuwa: { fur: ['ふわふわ下', '#ffd6ec'], fur2: ['ふわふわ上', '#ffffff'], ribbon: ['リボン', '#ff6fa8'], grip: ['グリップ', '#ff8fbd'] } }[app.club] || SPECIALS[app.club].colors;
@@ -104,5 +112,5 @@ export function makeUI(app) {
     return [el('p', { className: 'note' }, `${active().name}が今の服装で全クラブを振り、握りのずれ・クラブと体の接触・腕と胴のめり込みを調べます。`), el('div', { className: 'row' }, chip('点検する', false, async () => { $('chk').textContent = '調べています…'; await app.runCheck(); draw(); }, 'go'), chip('骨を表示', app.bonesOn, () => { app.showBones(!app.bonesOn); draw(); })), el('p', { className: 'note', id: 'chk' }, r ? `${r.who}の結果` : ''), r ? el('table', {}, el('tr', {}, ...['クラブ', '握りのずれ', 'クラブと体', '腕と胴', ''].map((t) => el('th', {}, t))), ...rows) : null].filter(Boolean);
   }
   function upd() { const s = $('seek'); if (s) s.value = Math.round((app.t / app.dur) * 1000); const b = $('playb'); if (b) { const k = app.playing ? 'pause' : 'play'; if (b.dataset.k !== k) { b.dataset.k = k; b.innerHTML = ICON[k]; b.setAttribute('aria-label', app.playing ? '一時停止' : '再生'); } } }
-  draw(); return { draw, upd, count };
+  draw(); return { draw, upd, count, acting };
 }

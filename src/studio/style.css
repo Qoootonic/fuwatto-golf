@@ -14,7 +14,7 @@ h1{margin:0;font-size:22px;line-height:1.1;font-weight:900;color:#fff;text-shado
 #panel{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-radius:22px 22px 0 0;height:min(43dvh,380px);display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom);transition:transform .25s}
 #panel.shut{transform:translateY(calc(100% - 84px - env(safe-area-inset-bottom)))}
 #fold{height:26px;flex:none;width:100%;display:grid;place-items:center}#fold::before{content:"";width:46px;height:5px;border-radius:9px;background:#a9c3ec}
-#tabs{display:flex;flex:none;padding:0 10px 8px;gap:4px}#tabs button{flex:1;min-height:44px;border-radius:13px;font-weight:800;font-size:14px;white-space:nowrap;padding:0 4px}#tabs [aria-selected=true]{background:var(--main);color:#fff}
+#tabs{display:flex;flex:none;padding:0 10px 8px;gap:4px}#tabs button{flex:1 1 auto;min-height:44px;border-radius:13px;font-weight:800;font-size:14px;white-space:nowrap;padding:0 4px}#tabs [aria-selected=true]{background:var(--main);color:#fff}
 #body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:4px 14px 16px;-webkit-overflow-scrolling:touch}
 h2{font-size:14px;margin:12px 0 6px;font-weight:800}.note{font-size:13px;color:var(--sub);margin:6px 0}
 .row{display:flex;gap:6px;flex-wrap:wrap}.scroll{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}.scroll::-webkit-scrollbar{display:none}
@@ -47,3 +47,4 @@ table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:
 #home{min-height:38px;padding:0 13px;border-radius:999px;background:var(--card);font-weight:800;margin-top:6px}
 .rigging #screen{visibility:hidden}
 #home{pointer-events:auto}@media(min-width:820px){#home{position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom));min-height:44px}}@media(max-width:819px){#home{min-height:44px}}
+.kind{display:flex;align-items:center;gap:7px}.kind i{font-style:normal;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:15px;font-weight:900;background:#e2660c;flex:none}.kind.anger i{background:#d8243f}.kind.sad i{background:#2f6fd6}.kind.fun i{background:#128a57}.kind small{font-weight:600;font-size:12px;color:var(--sub)}.kind.now i{outline:3px solid var(--sun)}

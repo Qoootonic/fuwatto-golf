@@ -26,7 +26,7 @@ export function drawFace(cv, o, ex = 'open') {
   if (ty.mole) { c.fillStyle = '#5a2f2a'; c.beginPath(); c.arc(44, 66 * sc, 0.95, 0, 7); c.fill(); }
   if (!F || ty.nose) { c.strokeStyle = skinD + '70'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(3.2, 78); c.quadraticCurveTo(4.4, 68, 4.6, 60); c.stroke(); }
 
-  const closed = ex === 'closed' || ex === 'smile', half = ex === 'half' ? 0.45 : ex === 'focus' ? 0.86 : ex === 'down' ? 0.72 : 1;
+  const closed = ex === 'closed' || ex === 'smile' || ex === 'cry', angry = ex === 'angry', sad = ex === 'sad' || ex === 'cry', half = angry ? 0.8 : ex === 'sad' ? 0.66 : ex === 'half' ? 0.45 : ex === 'focus' ? 0.86 : ex === 'down' ? 0.72 : 1;
   for (const s of [1, -1]) {
     const eyeC = (s > 0 && o.eyeL) || o.eye; if (o.shadow) { blur(s * (eyeX + 2), eyeY + 15 * ty.ey, 24 * ty.ex, 11, o.shadow, '80'); blur(s * (eyeX + 15), eyeY + 6 * ty.ey, 11, 10, o.shadow, '70'); }
     c.save(); c.translate(s * eyeX, eyeY); c.scale(s, 1); c.rotate((ty.tilt * Math.PI) / 180); c.scale(ez * ty.ex, ez * ty.ey);
@@ -38,7 +38,7 @@ export function drawFace(cv, o, ex = 'open') {
       c.save(); c.beginPath(); c.moveTo(inX, inY); up(); lowBack(); c.closePath();
       const g0 = c.createLinearGradient(0, T, 0, B); g0.addColorStop(0, '#c9cfe6'); g0.addColorStop(0.42, '#ffffff'); g0.addColorStop(1, '#ffffff'); c.fillStyle = g0; c.fill(); c.clip();
       // 虹彩
-      const ix = F ? -0.6 : -0.8, iy = (F ? 0.2 : 0.4) - (ex === 'down' ? 3.2 : 0), rx = ((F ? 12.8 : 10.8) * ty.iris) / Math.pow(ty.ex, 0.8), ry = ((F ? 16 : 13.4) * ty.iris) / Math.pow(ty.ey, 0.8);
+      const ix = F ? -0.6 : -0.8, iy = (F ? 0.2 : 0.4) - (ex === 'down' || ex === 'sad' ? 3.2 : 0), rx = ((F ? 12.8 : 10.8) * ty.iris) / Math.pow(ty.ex, 0.8), ry = ((F ? 16 : 13.4) * ty.iris) / Math.pow(ty.ey, 0.8);
       c.save(); c.translate(ix, iy); c.scale(rx, ry);
       c.beginPath(); c.arc(0, 0, 1, 0, 7); const g = c.createLinearGradient(0, 1, 0, -1); g.addColorStop(0, shade(eyeC, -0.34)); g.addColorStop(0.42, shade(eyeC, -0.1)); g.addColorStop(0.72, shade(eyeC, 0.08)); g.addColorStop(1, shade(eyeC, 0.27)); c.fillStyle = g; c.fill();
       c.save(); c.clip();
@@ -75,16 +75,22 @@ export function drawFace(cv, o, ex = 'open') {
     }
     // 眉
     c.translate(0, F ? 27 : 22.5); c.rotate((ty.bt * Math.PI) / 180); c.scale(ty.bl, ty.bw / Math.max(0.8, ty.ey)); c.translate(0, -(F ? 27 : 22.5) + (1 - ty.ey) * 9);
-    const by = (F ? 27 : 22.5) + (ex === 'focus' ? -3 : ex === 'smile' || ex === 'happy' ? 2 : 0) , tl = ex === 'focus' ? -3.2 : 0; c.fillStyle = o.brow || lashC; c.beginPath();
+    const by = (F ? 27 : 22.5) + (ex === 'focus' ? -3 : angry ? -4 : ex === 'smile' || ex === 'happy' ? 2 : 0), tl = ex === 'focus' ? -3.2 : angry ? -8 : sad ? 5.5 : 0; c.fillStyle = o.brow || lashC; c.beginPath();
     if (F) { c.moveTo(-15, by - 1.4 + tl); c.bezierCurveTo(-6, by + 3.4, 6, by + 4.6, 19, by - 1.6); c.bezierCurveTo(7, by + 2.2, -4, by + 0.6, -14.4, by - 3.7 + tl); }
     else { c.moveTo(-17, by - 2 + tl); c.bezierCurveTo(-6, by + 2.6, 8, by + 6.6, 21, by + 0.4); c.bezierCurveTo(9, by + 2.4, -4, by - 2, -16.5, by - 6.4 + tl); }
     c.closePath(); if (ty.bw > 0) c.fill(); c.restore();
   }
   // 口
-  const my = 32.5 * sc; c.lineWidth = 1;
+  const my = 32.5 * sc; c.lineWidth = 1; if (angry || sad) { const m = ex === 'cry' ? 1.75 : 1.45; c.translate(0, my); c.scale(m, m); c.translate(0, -my); } // 怒り・泣きの口は大きく
   if (ex === 'smile' || ex === 'happy') {
     const w = F ? 11.5 : 13; c.beginPath(); c.moveTo(-w, my + 3); c.quadraticCurveTo(0, my - 0.5, w, my + 3); c.bezierCurveTo(w * 0.8, my - 9.5, -w * 0.8, my - 9.5, -w, my + 3); c.closePath(); c.fillStyle = '#9c2f3c'; c.fill(); c.save(); c.clip(); c.fillStyle = '#ff8d8f'; c.beginPath(); c.ellipse(0, my - 8, 7.5, 4.6, 0, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(-w, my + 3.4); c.quadraticCurveTo(0, my - 0.2, w, my + 3.4); c.lineTo(w * 0.8, my + 0.2); c.quadraticCurveTo(0, my - 3.6, -w * 0.8, my + 0.2); c.fill(); c.restore();
     c.strokeStyle = '#8d3540'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(-w - 1, my + 3.8); c.quadraticCurveTo(0, my - 0.6, w + 1, my + 3.8); c.stroke();
+  } else if (angry) { // 歯をくいしばる
+    const w = F ? 11 : 13; c.beginPath(); c.moveTo(-w, my - 5); c.quadraticCurveTo(-w * 0.6, my + 4.5, 0, my + 3.4); c.quadraticCurveTo(w * 0.6, my + 4.5, w, my - 5); c.quadraticCurveTo(0, my - 1.5, -w, my - 5); c.closePath(); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = '#8d3540'; c.lineWidth = 1.5; c.stroke(); c.lineWidth = 0.7; c.beginPath(); c.moveTo(-w * 0.82, my - 0.6); c.quadraticCurveTo(0, my + 1.6, w * 0.82, my - 0.6); for (const x of [-0.45, 0, 0.45]) { c.moveTo(w * x, my + 3); c.lineTo(w * x, my - 2.6); } c.stroke();
+  } else if (ex === 'cry') { // 大きく開けて泣く
+    const w = F ? 10 : 12; c.beginPath(); c.moveTo(-w, my - 7); c.bezierCurveTo(-w * 0.9, my + 6, w * 0.9, my + 6, w, my - 7); c.quadraticCurveTo(w * 0.5, my - 4.5, 0, my - 6.5); c.quadraticCurveTo(-w * 0.5, my - 4.5, -w, my - 7); c.closePath(); c.fillStyle = '#9c2f3c'; c.fill(); c.save(); c.clip(); c.fillStyle = '#ff8d8f'; c.beginPath(); c.ellipse(0, my - 7, 6.5, 4, 0, 0, 7); c.fill(); c.restore(); c.strokeStyle = '#8d3540'; c.lineWidth = 1.2; c.stroke();
+  } else if (ex === 'sad') { // への字
+    c.strokeStyle = '#8d3540'; c.lineWidth = 1.7; c.beginPath(); c.moveTo(-8.5, my - 4); c.quadraticCurveTo(0, my + 5, 8.5, my - 4); c.stroke();
   } else {
     const lipC = o.lip || '#f0606c', w = (F ? 13.5 : 15.5) * ty.mw, up = (F ? 5.4 : 5) * ty.mouth; // 口角の上がったほほえみ
     if (F) { const l = ty.lip; blur(0, my - 2.8 * l, 8 * l, 3.6 * l, red(lipC, 0.05), o.lip ? 'ff' : 'c8'); blur(0, my + 1.4 * l, 6.6 * l, 2.2 * l, red(lipC, 0.05), o.lip ? 'e0' : '90'); blur(-1.2, my - 2.8 * l, 2.6, 1, hl, 'd0'); } else { blur(0, my - 5.4, 8, 2, skinD, '70'); if (o.lip) { blur(0, my - 2.4, 8, 3, o.lip, 'a0'); blur(0, my + 1, 7, 1.8, o.lip, '80'); } }
@@ -95,10 +101,14 @@ export function drawFace(cv, o, ex = 'open') {
     for (const s of [1, -1]) blur(s * (w + 0.8), my + up - 0.4, 1.5, 1.5, skinD, '60');
   }
 }
+const MORE = ['angry', 'sad', 'cry'];
 export class Face {
   constructor(opt) { this.opt = opt; this.tex = {}; this.cur = { value: null }; this.list = ['open', 'half', 'closed', 'smile', 'happy', 'focus', 'down']; this.redraw(); }
   redraw(opt) {
     Object.assign(this.opt, opt || {});
-    for (const e of this.list) { let t = this.tex[e]; if (!t) { const cv = document.createElement('canvas'); cv.width = cv.height = S; t = this.tex[e] = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; } drawFace(t.image, this.opt, e); t.needsUpdate = true; }
+    for (const e of MORE) { this.tex[e]?.dispose(); delete this.tex[e]; } // ときどきしか使わない顔は、出すときに描く
+    for (const e of this.list) this.draw(e);
   }
+  get(e) { if (!this.tex[e] && MORE.includes(e)) this.draw(e); return this.tex[e] || this.tex.open; }
+  draw(e) { let t = this.tex[e]; if (!t) { const cv = document.createElement('canvas'); cv.width = cv.height = S; t = this.tex[e] = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; } drawFace(t.image, this.opt, e); t.needsUpdate = true; }
 }

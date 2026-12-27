@@ -49,7 +49,6 @@ export const SETUP = { driver: { ahead: 0.12, tilt: 36 }, fuwa: { ahead: 0.12, t
 // ── 喜びのジャンプ ── しゃがむ→蹴る→浮く→ひざで受ける。腰の高さ y・足の高さ f・かかと heel・腕 arm・ひざの曲げ tuck を時刻から決める
 // n=回数（0 なら跳ばずにガッツポーズ） hi=跳ぶ高さ(m)
 const JG = 9.8, herm = (u, d, a, va, b, vb) => { const s = clamp(u / d, 0, 1), s2 = s * s, s3 = s2 * s; return (2 * s3 - 3 * s2 + 1) * a + (s3 - 2 * s2 + s) * d * va + (3 * s2 - 2 * s3) * b + (s3 - s2) * d * vb; };
-export const joyEnd = (n, hi) => 0.3 + n * (0.16 + Math.sqrt((8 * hi) / JG) + 0.17) + 2.1;
 export function joy(t, n, hi) {
   const T = Math.sqrt((8 * hi) / JG), v = (JG * T) / 2, C = 0.3, P = 0.16, L = 0.17, e = 0.035, cyc = P + T + L, o = { y: 0, f: 0, heel: 0, tuck: 0, arm: 0, dip: 0, up: 0 }, low = n ? -0.13 : -0.05, end = C + n * cyc;
   o.arm = smooth(C - 0.04, C + P + 0.1, t) * (1 - smooth(end + 1.1, end + 1.9, t));
@@ -274,6 +273,47 @@ export class Swinger {
     this.last = null; this.stand(v, J);
     r.fk(); this.fingers('left', s.curl.left); this.fingers('right', this.relaxed('right', 0.9, smooth(0.15, 0.7, A))); r.fk();
     return { phase: '待機', H, cq };
+  }
+  // ── 喜怒哀楽 ── emotes.js の姿勢 P を骨へ。w は立ち姿との混ぜ具合
+  act(id, spec, t, v, P, w) {
+    const r = this.rig; if (w < 1) { this.idle(id, spec, t, v); this.keep = { q: Object.fromEntries(Object.entries(r.q).map(([b, q]) => [b, q.clone()])), h: r.off.hips.clone(), tw: { left: r.twist.left, right: r.twist.right } }; }
+    const s = this.setup(id, spec), kl = r.m.leg / 0.79, a = r.m.arm, L = r.m.leg, Q = euler((P.pitch || 0) * D2R, (P.yaw || 0) * D2R, (P.roll || 0) * D2R);
+    // 体ごとの回転（中心の高さ ph のまわり）
+    const pv = V(0, (P.ph || 0) * kl, (P.pz || 0) * kl), base = pv.clone().sub(pv.clone().applyQuaternion(Q)).add(V(0, (P.f || 0) * kl, -(P.back || 0) * kl)); this.whole = { q: Q, p: base };
+    this.torso({ px: ((P.x || 0) * kl) / L, py: ((P.y || 0) * kl) / L + 0.022, pz: ((P.z || 0) * kl) / L }, 0);
+    { const h = (P.hip || 0) * D2R, c = (P.lean || 0) * D2R, m = (u) => euler(lerp(h, c, u), lerp(P.yp || 0, P.yc || 0, u) * D2R, lerp(P.sp || 0, P.sc || 0, u) * D2R); r.q.hips.copy(m(0)); r.q.spine.copy(m(0.3)); r.q.chest.copy(m(0.68)); const C = m(1); for (const b of ['upperChest', 'leftShoulder', 'rightShoulder']) r.q[b].copy(C); r.q.head.copy(C).multiply(rot(AX.y, (P.hy || 0) * D2R)).multiply(rot(AX.x, (P.hx || 0) * D2R)).multiply(rot(AX.z, (P.hz || 0) * D2R)); r.q.neck.copy(C).slerp(r.q.head, 0.5); }
+    if (P.kneel) r.off.hips.y -= P.kneel * (r.p.leftUpperLeg.y - r.m.thigh - 0.055 * kl);
+    r.fk();
+    // 足
+    const z0 = this.rest.z + (r.map.leftToes ? r.off.leftToes.z : 0.1) - 0.02, F = {};
+    for (const [S, sg, f] of [['left', 1, P.fl], ['right', -1, P.fr]]) {
+      const [o, y, z, yw, hl] = f || [0.02, 0, 0, 14, 0], q0 = rot(AX.y, sg * yw * D2R), q = q0.clone().multiply(rot(AX.x, hl * D2R)), toe = V(sg * (0.1 + o) * kl, (r.restPos[S + 'Toes']?.y ?? 0.02) + y * kl, z0 + (z + sg * 0.015) * kl), off = r.map[S + 'Toes'] ? r.off[S + 'Toes'] : V(0, 0, 0.1), p = toe.sub(off.clone().applyQuaternion(q));
+      if (P.kneel) { const u = r.p[S + 'UpperLeg']; p.lerp(V(u.x + sg * 0.015 * kl, 0.13 * kl, u.z - r.m.shin * 0.985), P.kneel); p.y += Math.sin(Math.PI * P.kneel) * 0.04 * kl; q.slerp(q0.clone().multiply(rot(AX.x, 74 * D2R)), P.kneel); }
+      F[S] = { p, q, q0, tq: hl > 0 && !y && !P.kneel && !P.f ? q0.clone() : q };
+    }
+    const reach = L * 0.998; for (const S in F) { const d = r.p[S + 'UpperLeg'].distanceTo(F[S].p) - reach; if (d > 0) { r.off.hips.y -= d * 1.05; r.fk(); } }
+    for (const S in F) r.leg(S, F[S].p, V(0, P.kneel ? -0.35 * P.kneel : 0, 1).applyQuaternion(F[S].q0), F[S].q, F[S].tq);
+    // 手。手首は前腕の向きに自然にそろえ、左手のクラブは地面と体をよける
+    const C = r.q.upperChest.clone();
+    for (const [S, sg, A] of [['left', 1, P.L], ['right', -1, P.R]]) {
+      const side = (q) => V(sg * q[0], q[1], q[2]), U = r.p[S + 'UpperArm'], lift = smooth(0.3, 0.95, A.p[1]); if (lift) { r.q[S + 'Shoulder'].copy(rot(AX.z, sg * 14 * lift * D2R)).premultiply(C); r.fk(); }
+      const T = side(A.p).multiplyScalar(a).applyQuaternion(C).add(U); if (A.w) T.lerp(side(A.at).multiplyScalar(kl).add(V(r.p.hips.x, 0, r.p.hips.z)), A.w); // 地面に手をつく
+      const pole = side(A.e).applyQuaternion(C), palm = side(A.m).applyQuaternion(C); r.arm(S, T, pole, null);
+      const f = V(sg, 0, 0).applyQuaternion(r.q[S + 'LowerArm']), pl = palm.addScaledVector(f, -palm.dot(f)).normalize(), X = f.clone().multiplyScalar(sg), Y = pl.negate(), hq = basis(X, Y, X.clone().cross(Y));
+      if (S === 'left') {
+        const Dh = s.gl.D, dir = () => Dh.clone().applyQuaternion(hq); if (A.d) hq.premultiply(new Quaternion().slerp(arc(dir(), V(...A.d).applyQuaternion(C)), A.dk ?? 1));
+        for (let i = 0; i < 3; i++) { const g = s.gl.c.clone().applyQuaternion(hq).add(r.p.leftHand).applyQuaternion(Q).add(base), D = dir().applyQuaternion(Q), need = (0.05 - g.y) / s.Lg; if (D.y >= need) break; const h = V(D.x, 0, D.z); if (h.lengthSq() < 1e-4) h.set(0.3, 0, 1).applyQuaternion(Q).setY(0); h.normalize(); const y = clamp(need + 0.005, -1, 0.9), to = h.multiplyScalar(Math.sqrt(1 - y * y)).setY(y); hq.premultiply(Q.clone().invert().multiply(arc(D, to)).multiply(Q)); }
+      }
+      r.arm(S, T, pole, hq);
+    }
+    this.last = null; r.fk(); this.fingers('left', s.curl.left); this.fingers('right', this.relaxed('right', 0.7, P.R.g ?? 0.3));
+    if (w < 1) { const K = this.keep, ang = (x, y) => x + Math.atan2(Math.sin(y - x), Math.cos(y - x)) * w; for (const b in r.q) r.q[b].slerpQuaternions(K.q[b], r.q[b].clone(), w); r.off.hips.lerpVectors(K.h, r.off.hips, w); for (const S of ['left', 'right']) { const A = K.tw[S], B = r.twist[S]; r.twist[S] = { upper: ang(A.upper, B.upper), lower: ang(A.lower, B.lower), wrist: B.wrist }; } }
+    r.fk(); return { phase: '待機' };
+  }
+  // 手の中でクラブを回す・放る。金具の座標系での位置と向きを返す
+  juggle(id, spec, P, handQ) {
+    const g = this.setup(id, spec).gl, D = g.D.clone(), D1 = D.clone().lerp(AX.z, P.flat || 0).normalize(), q = rot(AX.x, (P.spin || 0) * D2R * (P.flat ? 1 : 0)).multiply(arc(D, D1)).multiply(g.q);
+    const p = g.c.clone().add(V(0, 1, 0).applyQuaternion(q).multiplyScalar(g.at)); if (P.toss) p.add(V(0, P.toss, 0).applyQuaternion(handQ.clone().invert())); return { p, q };
   }
   stand(v, J) {
     const r = this.rig; const k = r.m.leg / 0.79, mk = (S, x, z, yaw) => { const R = S === 'right', q0 = rot(AX.y, yaw * D2R), tk = J ? J.tuck : 0, q = J ? q0.clone().multiply(rot(AX.x, (J.heel * 44 + tk * (R ? 26 : 4)) * D2R)) : q0, toe = V(x, (r.restPos[S + 'Toes']?.y ?? 0.02) + (J ? (J.f + tk * (R ? 0.13 : 0.035)) * k : 0), z - tk * (R ? 0.17 : 0.02) * k), off = r.map[S + 'Toes'] ? r.off[S + 'Toes'] : V(0, 0, 0.1); return { p: toe.sub(off.clone().applyQuaternion(q)), q, q0, tq: J ? q0.clone().slerp(q, clamp(J.f * 12, 0, 1)) : q }; };
