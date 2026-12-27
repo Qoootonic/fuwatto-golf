@@ -12,7 +12,7 @@
     "bake:voice": "python3 tools/bake/voice.py", "bake:music": "node tools/bake/music.mjs",
     "start": "node server/server.mjs",
     "check": "npm run check:game && npm run check:server && npm run check:chara && npm run check:acts",
-    "check:game": "node tools/check/physics.mjs && npm run check:tours && npm run check:clubs && npm run check:putts", "check:putts": "node tools/check/putts.mjs", "check:clubs": "node tools/check/clubs.mjs", "check:tours": "node tools/check/tours.mjs",
+    "check:game": "node tools/check/physics.mjs && npm run check:tours && npm run check:clubs && npm run check:putts && npm run check:story", "check:story": "node tools/check/story.mjs", "check:putts": "node tools/check/putts.mjs", "check:clubs": "node tools/check/clubs.mjs", "check:tours": "node tools/check/tours.mjs",
     "check:server": "node tools/check/server.mjs",
     "check:chara": "node tools/check/check.mjs",
     "check:acts": "node tools/check/acts.mjs"
