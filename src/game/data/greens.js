@@ -42,7 +42,7 @@ export function dressGreens(id, holes) {
   holes.forEach((h, i) => {
     const [a, b] = P[i].split(' '), Q = SHAPE[a], F = FORM[b], G = h.green, r1 = (v) => Math.round(v * 10) / 10, rx = Math.min(24, r1(G.rx * Q.k[0])), rz = Math.min(25, r1(G.rz * Q.k[1])), dx = rx - G.rx, dz = rz - G.rz;
     for (const L of [h.bunkers, h.water]) for (const w of L) { const u = w[0] - G.x, v = w[1] - G.z; if (Math.abs(u) < 1 && Math.abs(v) < 1) { w[2] += dx; w[3] += dz; continue; } if (Math.abs(u) > G.rx + 26 || Math.abs(v) > G.rz + 24) continue; const n = Math.hypot(u / G.rx, v / G.rz), e = h.island ? 0.6 : 1; w[0] = r1(w[0] + (u / G.rx / n) * Math.max(0, dx) * e); w[1] = r1(w[1] + (v / G.rz / n) * Math.max(0, dz) * e); }
-    const up = F.up || 0, k = h.line.findIndex((p) => p[0] === G.x); if (k > 1 && h.line[k - 1][0] > G.x - G.rx - 7 && h.line[k - 1][0] - dx > h.line[k - 2][0] + 4) h.line[k - 1][0] = r1(h.line[k - 1][0] - dx);
+    const up = F.up || 0, k = h.line ? h.line.findIndex((p) => p[0] === G.x) : 0; if (k > 1 && h.line[k - 1][0] > G.x - G.rx - 7 && h.line[k - 1][0] - dx > h.line[k - 2][0] + 4) h.line[k - 1][0] = r1(h.line[k - 1][0] - dx);
     Object.assign(G, { rx, rz, h: r1(G.h + (h.island ? Math.max(0, up) * 0.4 : up)), slope: G.slope.map((s) => s * F.slope), bumps: [], shape: a, form: b, flip: h.seed % 2 ? 1 : -1, bank: h.island ? 13 : F.bank, label: Q.name + F.name }); if (h.island) { const w = h.water.find((q) => q[0] === G.x); if (w) w[5] = Math.min(w[5], r1(G.h - 1.7)); }
   }); return holes;
 }

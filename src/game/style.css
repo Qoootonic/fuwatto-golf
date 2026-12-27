@@ -116,3 +116,7 @@ body:has(.s-clubsel) .cad,body:has(.s-menu) .cad{display:none}.club.sp .cn b{whi
 .hlv em{font-style:normal;font-size:12px;color:#ffe88a;font-weight:800;white-space:nowrap}.padon :focus{outline:4px solid #ffd23c!important;outline-offset:2px}
 .row a.btn{flex:1;min-height:52px;border-radius:17px;font-size:16px;color:var(--main);background:#fff;box-shadow:inset 0 0 0 1.5px var(--line)}.ibtn{font-weight:800;font-size:13px}.hlv{gap:7px}.hlv .lvb{min-width:34px}
 body:has(.s-items) .cad{display:none}
+
+.sect{display:block;width:100%;height:62px;border-radius:12px;background:#12305fb8;pointer-events:none}@media(max-height:520px) and (orientation:landscape){.sect{height:46px;width:min(300px,42vw);justify-self:end}}.intro .sect{display:none}
+.cmapw{border-radius:16px;overflow:hidden;background:#2f7038}.cmap{display:block;width:100%;cursor:pointer}.cmapw .nt{margin:0;padding:8px 12px;background:#fff;color:var(--sub)}.cmapw .nt:empty{display:none}.chole{margin-top:8px;background:#fff;border-radius:14px;box-shadow:inset 0 0 0 1.5px var(--line);padding:10px 12px;display:grid;gap:3px;color:var(--ink)}.chole small{font-size:13px;color:var(--sub);font-weight:600;line-height:1.5}.cprof{width:100%;border-radius:10px;margin-top:5px;display:block}.cc:has(.cmini){grid-template-columns:32% 1fr 25%}.cmini{width:100%;height:100%;min-height:122px;object-fit:cover;background:#2f7038}
+@media(max-width:380px){.cc:has(.cmini){grid-template-columns:28% 1fr 25%}}

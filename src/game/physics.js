@@ -30,7 +30,7 @@ export class Sim {
     const px = b.x, py = b.y, pz = b.z; b.x += b.vx * DT; b.y += b.vy * DT; b.z += b.vz * DT; b.back *= 1 - 0.09 * DT;
     if (!T) { if (b.y <= 0 && b.vy < 0) { b.stop = true; b.land = { x: b.x, y: 0, z: b.z }; } return; }
     this.trees(b); this.flag(b, px, py, pz);
-    const [dw, lv] = T.hole.water.length ? T.sdWater(b.x, b.z) : [9, 0]; if (dw < 4 && b.y < lv && T.height(b.x, b.z) < lv) return this.splash(b, lv);
+    const [dw, lv] = T.wet ? T.sdWater(b.x, b.z) : [9, 0]; if (dw < 4 && b.y < lv && T.height(b.x, b.z) < lv) return this.splash(b, lv);
     const g = T.height(b.x, b.z) + R; if (b.y > g) return; b.y = g; this.hit(b);
   }
   hit(b) { // 着地
