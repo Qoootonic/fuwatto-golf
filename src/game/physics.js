@@ -20,7 +20,7 @@ export class Sim {
   step(b) {
     if (b.stop) return; b.t += DT; b.events.length = 0; const T = this.T; if (b.air) this.fly(b); else this.roll(b);
     if (!Number.isFinite(b.x + b.y + b.z)) { b.stop = true; b.end = S.OB; } if (b.t > 60) this.rest(b);
-    if (T && !b.stop && !b.air) { const s = T.surface(b.x, b.z); if (s === S.WATER) this.splash(b); }
+    if (T && !b.stop && !b.air && !b.up) { const s = T.surface(b.x, b.z); if (s === S.WATER) this.splash(b); }
   }
   windAt(h, w = 1) { const k = (0.45 + 0.75 * smooth(0, 32, h)) * w; return [this.wind[0] * k, this.wind[1] * k]; }
   fly(b) {
@@ -42,6 +42,7 @@ export class Sim {
     const up = -vn * Math.min(0.8, P.e * this.wx.e * (b.k?.hop ?? 1)) * (1 - 0.35 * hard); if (up > 0.55) { b.vx = tx + nx * up; b.vy = ty + ny * up; b.vz = tz + nz * up; } else { b.air = false; b.vx = tx; b.vz = tz; b.vy = 0; }
   }
   roll(b) {
+    if (b.up > 0) { b.uv -= G * DT; b.up += b.uv * DT; b.x += b.vx * DT; b.z += b.vz * DT; this.T.touch(b, this.clock); if (b.up <= 0) { b.up = 0; b.vx *= 0.92; b.vz *= 0.92; b.events.push({ k: 'bounce', s: S.GREEN, v: 1, n: 1 }); } b.y = this.T.height(b.x, b.z) + R + b.up; return; } // パターゴルフのジャンプ台
     const T = this.T, s = T.surface(b.x, b.z), P = T.putt && s === S.SAND ? { mu: 0.3 } : GROUND[s], wet = s === S.GREEN ? this.wx.green : this.wx.mu, [gx, gz] = T.grad(b.x, b.z), v = Math.hypot(b.vx, b.vz), sl = Math.hypot(gx, gz);
     if (v < 0.045 && (0.714 * sl) / (1 + sl * sl) <= P.mu * wet) return this.rest(b);
     const k = 0.714 * G / (1 + sl * sl); b.vx -= gx * k * DT; b.vz -= gz * k * DT; const dv = (s === S.GREEN && !b.putt ? P.mu + 0.2 * clamp((v - 0.6) / 2.4, 0, 1) : P.mu) * wet * (b.k?.run ?? 1) * G * DT, v2 = Math.hypot(b.vx, b.vz); if (v2 <= dv) { b.vx = b.vz = 0; } else { b.vx *= 1 - dv / v2; b.vz *= 1 - dv / v2; }
