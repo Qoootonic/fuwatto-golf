@@ -21,6 +21,12 @@ npm start        # 家の PC をサーバーにして遊ぶ。開くアドレス
 
 作りながら試すときは `npm run dev`。`index.html` を直接開いても動きません（ブラウザの制限で 3D モデルを読めないため）。
 
+## ネットで開く（oki-port から）
+
+`main` に入ると、`.github/workflows/pages.yml` がゲームを作り、`https://qoootonic.github.io/fuwatto-golf/` に出します。家の PC が止まっていても遊べます。初めに 1 回だけ、GitHub の Settings → Pages → Source を「GitHub Actions」にします。
+
+このアドレスで遊んだ記録とキャラは、その端末のブラウザに保存します。家の PC とは同期しません。
+
 ## 家の PC と iPhone で同じデータを使う（Tailscale）
 
 1. Windows PC に [Node.js](https://nodejs.org/ja) と [Tailscale](https://tailscale.com/download) を入れ、Tailscale にログインします。
