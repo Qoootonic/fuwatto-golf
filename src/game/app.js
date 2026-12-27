@@ -13,12 +13,13 @@ import { CLUB, CLUB_LIST } from './data/clubs.js';
 import { effect, levelOf, GEAR } from './data/gear.js';
 import { Terrain, S, LABEL } from './terrain.js';
 import { Sim, YD, DT, R } from './physics.js';
-import { shoot, dist, puttRange, windFix, powerFor, clubBySim, clubByDistance, aimPoint, cpuShot } from './shot.js';
+import { shoot, dist, puttRange, windFix, powerFor, clubBySim, clubByDistance, aimPoint, cpuShot, lieOf } from './shot.js';
 import { World } from './world.js';
 import { Fx, Ribbon, AimLine, SlopeDots } from './fx.js';
 import { Control, STYLES } from './controls.js';
 import { makeHud, SCORE } from './hud.js';
-import { play, unlock, music, birds, setAudio, stopAudio } from './audio.js';
+import { play, unlock, music, birds, ambient, setAudio, stopAudio } from './audio.js';
+import { Caddie } from './caddie.js';
 export const MODES = {
   easy: { label: '初心者', lead: 'まかせて楽しく', list: ['クラブを自動で選ぶ', '風の分を自動で直す', '落ちる所と弾道が見える', 'ゲージに目安の印が出る', 'タイミングが広め'], width: 2, rate: 0.72 },
   assist: { label: 'アシストあり', lead: 'ふつうの遊び方', list: ['フルパワーの弾道線だけ見える', '線は無風のとき。風は自分で読む'], width: 1, rate: 1 },
@@ -29,9 +30,9 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z), wrap = (a) => Math.atan2(Math
 class Game {
   async start({ loading, studio }) {
     const G = getGfx(); this.r = G.r; this.canvas = G.canvas; this.studio = studio; this.off = new AbortController(); this.cam = new THREE.PerspectiveCamera(45, 1, 0.12, 1800); this.look = V(0, 0, 0); this.shake = 0; this.pr = Math.min(devicePixelRatio, 2);
-    this.set = { mode: null, style: 'click', char: 'mina', se: true, bgm: true, ...save.get('set/game', {}) }; if (!STYLES[this.set.style]) this.set.style = 'click'; setAudio(this.set); this.roster = new Roster();
+    this.set = { mode: null, style: 'click', char: 'mina', se: true, bgm: true, env: true, voice: true, caddie: true, ...save.get('set/game', {}) }; if (!STYLES[this.set.style]) this.set.style = 'click'; setAudio(this.set); this.roster = new Roster();
     loading('コースを作っています…', 0.05); await new Promise((r) => setTimeout(r, 30)); this.course = COURSES[0]; this.build(this.course.holes[0]);
-    this.ctl = new Control({ fire: (p, e, n) => this.fire(p, e, n), tick: (k) => play(k ? 'set' : 'tap') }); this.hud = makeHud(this); this.phase = 'load'; const e = this.roster.find(this.set.char); await this.setChar(e, (k) => loading('キャラを読み込んでいます…', 0.2 + 0.75 * k));
+    this.ctl = new Control({ fire: (p, e, n) => this.fire(p, e, n), tick: (k) => play(k ? 'set' : 'tap') }); this.hud = makeHud(this); this.cad = new Caddie(this); this.phase = 'load'; const e = this.roster.find(this.set.char); await this.setChar(e, (k) => loading('キャラを読み込んでいます…', 0.2 + 0.75 * k));
     this.title(); this.input(); this.layout(); this.clock = performance.now(); try { await this.r.compileAsync(this.scene, this.cam); } catch { /* 先に準備できなくても描画時に作られる */ } this.unsave = save.on((k) => { if (k.some((q) => q.startsWith('char/')) && this.hud.sheet === 'chars') this.hud.chars(); this.hud.sync(); }); this.r.setAnimationLoop(() => this.frame());
   }
   close() { this.r.setAnimationLoop(null); this.off.abort(); this.unsave?.(); stopAudio(); this.ch?.dispose(); this.W?.dispose(); if (window.app === this) window.app = null; }
@@ -48,7 +49,7 @@ class Game {
   }
   newWind() { const [a, b] = this.hole.wind, v = a + Math.random() * (b - a), t = Math.random() * 6.283; this.wind = [Math.cos(t) * v, Math.sin(t) * v]; this.W.setWind(this.wind); }
   // ── タイトルと開始 ──
-  title() { this.phase = 'title'; this.rm.visible = false; this.rv = null; this.ch.mood = null; this.flying = false; this.ballAt({ x: this.hole.tee.x, z: this.hole.tee.z }); this.dir = 0; this.club = '1w'; this.setModel(); this.ch.mode = 'idle'; this.stand(); this.aimLine.show(false); this.arc.show = false; this.dots.m.visible = false; this.trail.pts = []; this.W.ball.visible = false; this.W.tee.visible = false; this.W.flag.visible = true; this.hud.title(); this.camNow = true; }
+  title() { this.phase = 'title'; this.cad.stop(); this.rm.visible = false; this.rv = null; this.ch.mood = null; this.flying = false; this.ballAt({ x: this.hole.tee.x, z: this.hole.tee.z }); this.dir = 0; this.club = '1w'; this.setModel(); this.ch.mode = 'idle'; this.stand(); this.aimLine.show(false); this.arc.show = false; this.dots.m.visible = false; this.trail.pts = []; this.W.ball.visible = false; this.W.tee.visible = false; this.W.flag.visible = true; this.hud.title(); this.camNow = true; }
   // ── ラウンド ── plan: { kind: 'one'|'range'|PLANS の名前, no: 1 ホールのときの番号, rival: ライバルの id, match: マッチプレーか }
   begin(mode, style, plan = this.plan || { kind: 'one', no: 1 }) {
     this.keep({ mode, style }); this.plan = plan; const range = plan.kind === 'range'; this.round = { kind: plan.kind, holes: range ? [0] : plan.kind === 'one' ? [plan.no] : PLANS[plan.kind].holes, i: 0, scores: [], rs: [], rival: (!range && plan.rival) || null, match: !!plan.match }; return this.play();
@@ -58,7 +59,7 @@ class Game {
   async play() {
     const q = this.round, course = q.kind === 'range' ? RANGE : COURSES[0], hole = course.holes.find((h) => h.no === q.holes[q.i]); this.course = course; if (PLANS[q.kind]) save.set('round/now', q); if (this.hole !== hole) await this.open(hole);
     this.strokes = 0; this.nices = 0; this.ch.mood = null; this.place = null; this.pin = this.hole.pins[(Math.random() * this.hole.pins.length) | 0]; this.W.setPin(this.pin); this.newWind(); this.ballAt({ x: this.hole.tee.x, z: this.hole.tee.z }); music(q.kind === 'range' ? 'relax' : q.rival ? 'rival' : hole.no > 9 ? 'back' : 'front'); birds(true); const r = RIVALS.find((k) => k.id === q.rival); this.rv = r ? { r, n: 0, done: false, log: [{ n: 0, ...this.pos }] } : null; this.rm.visible = false; if (r) this.rm.material.color.set(r.color);
-    this.phase = 'intro'; this.t = 0; this.hud.play(); this.hud.banner(q.kind === 'range' ? '練習場' : `${this.hole.no}番 ${this.hole.name}`, q.kind === 'range' ? '何度でも打てます。置く場所はメニューで変えられます' : `PAR ${this.hole.par}　${Math.round(dist(this.pos, this.P) / YD)}ヤード`); this.ch.mode = 'swing'; this.ch.t = 0; this.face(); this.stand();
+    this.phase = 'intro'; this.t = 0; this.hud.play(); this.hud.banner(q.kind === 'range' ? '練習場' : `${this.hole.no}番 ${this.hole.name}`, q.kind === 'range' ? '何度でも打てます。置く場所はメニューで変えられます' : `PAR ${this.hole.par}　${Math.round(dist(this.pos, this.P) / YD)}ヤード`); this.ch.mode = 'swing'; this.ch.t = 0; this.face(); this.stand(); this.cad.stop(); const first = !q.scores.length; this.cad.say(q.kind === 'range' ? 'range' : first ? 'hello' : 'par' + hole.par, { delay: 0.6 }); if (first && hole.no) this.cad.say('par' + hole.par, { keep: true });
   }
   async open(hole) { // ホールの切り替え
     this.busy = true; this.hud.cover(hole.no ? `${hole.no}番ホールへ…` : '練習場へ…'); await new Promise((r) => setTimeout(r, 60)); this.build(hole); this.hud.newHole(); try { await this.r.compileAsync(this.scene, this.cam); } catch { /* 描画時に作られる */ } this.busy = false; this.camNow = true; this.clock = performance.now(); this.hud.cover('');
@@ -83,10 +84,10 @@ class Game {
   // ── 狙う ──
   ready() { // 次の 1 打の準備
     this.ch.mood = null; this.phase = 'aim'; this.flying = false; this.top = false; this.ctl.reset(); this.spin = [0, 0]; this.face(); this.lie = this.T.surface(this.pos.x, this.pos.z); this.trail.pts = []; this.fix = 0; this.W.lawn.place(this.pos, this.dir);
-    this.club = this.set.mode === 'easy' ? clubBySim(this.T, this.wind, this.pos, this.P, this.dir, this.eff).club : clubByDistance(this.T, this.pos, this.P); if (this.club === 'pt') this.club = this.bag.find((c) => c.putter).id; this.setModel(); this.ch.mode = 'swing'; this.ch.t = 0; this.ch.warp = true; this.camNow = true; this.aim(); this.hud.play();
+    this.club = this.set.mode === 'easy' ? clubBySim(this.T, this.wind, this.pos, this.P, this.dir, this.eff).club : clubByDistance(this.T, this.pos, this.P); if (this.club === 'pt') this.club = this.bag.find((c) => c.putter).id; this.setModel(); this.ch.mode = 'swing'; this.ch.t = 0; this.ch.warp = true; this.camNow = true; this.aim(); this.hud.play(); this.cad.advise(); if (this.strokes) for (const t of [0, 190, 400]) setTimeout(() => this.phase === 'aim' && play('step'), t);
   }
   // バッグの中身: ふつうのクラブ全部と、持っていて入れてある特別なクラブ（遠くへ飛ぶ順）。パターは 1 本だけ
-  get bag() { const out = save.get('bag', {}) || {}, L = CLUB_LIST.filter((c) => !c.special || (this.owns('club', c) && out[c.id] !== 0)), pt = L.filter((c) => c.putter).at(-1); return [...L.filter((c) => !c.putter).sort((a, b) => b.carry - a.carry), pt]; }
+  get bag() { const out = save.get('bag', {}) || {}, L = CLUB_LIST.filter((c) => !c.special || (this.owns('club', c) && out[c.id] !== 0)), pt = L.filter((c) => c.putter).at(-1); return [...L.filter((c) => !c.putter).sort((a, b) => b.yd - a.yd), pt]; }
   buyClub(id) { const c = CLUB[id]; if (!this.owns('club', c)) { if (!this.pay(c.price, `own/club.${id}`)) return; save.set('bag', { ...save.get('bag', {}), [id]: 1 }); play('buy'); } else save.set('bag', { ...save.get('bag', {}), [id]: this.bag.includes(c) ? 0 : 1 }); }
   get putting() { return !!CLUB[this.club].putter; }
   shotOf(o) { return { club: this.club, dir: this.dir, power: 1, err: 0, top: this.spin[1], curve: this.spin[0], range: this.range, ...o }; }
@@ -96,9 +97,13 @@ class Game {
     if (easy) { if (!putt) this.fix = windFix(T, this.wind, null, from, full, this.eff); const near = Math.abs(wrap(this.dir - goalDir)) < 0.6; mark = near ? powerFor(T, this.wind, from, { ...full, dir: this.dir + this.fix }, pin, this.eff) : 1; if (!putt && mark < 1) this.fix = windFix(T, this.wind, null, from, { ...full, power: mark }, this.eff);
       if (!putt && mark === 1) { const b = sim(this.wind).run(shoot(T, from, { ...full, dir: this.dir + this.fix }, this.eff)); if (b.end === S.WATER || b.end === S.OB) for (const p of [0.92, 0.84, 0.76, 0.68]) { const q = sim(this.wind).run(shoot(T, from, { ...full, power: p, dir: this.dir + this.fix }, this.eff)); if (q.end !== S.WATER && q.end !== S.OB) { mark = p; break; } } } this.ctl.mark = mark; }
     const path = [], b = sim(easy ? this.wind : [0, 0]).run(shoot(T, from, { ...full, power: easy ? mark : 1, dir: this.dir + this.fix }, this.eff), path, 4, putt ? null : 'land'), end = b.land || b;
-    this.arc.show = !putt && this.set.mode !== 'pro'; this.arc.set(path); const len = putt ? Math.min(this.remain * 1.05, this.range * YD) : this.set.mode === 'pro' ? CLUB[this.club].carry * YD : dist(from, end); this.aimLine.set(from, this.dir, len); this.aimLine.show(true); this.aimLine.land(easy && !putt ? end : null);
-    this.W.flag.visible = !(putt && this.remain < 7); this.dots.m.visible = this.lie === S.GREEN || putt; if (this.dots.m.visible) this.dots.set(from, pin); this.target = putt ? pin : end; this.hud.update();
+    this.arc.show = !putt && this.set.mode !== 'pro'; this.arc.set(path); const len = putt ? Math.min(this.remain * 1.05, this.range * YD) : this.set.mode === 'pro' ? this.reach * YD : dist(from, end); this.aimLine.set(from, this.dir, len); this.aimLine.show(true); this.aimLine.land(easy && !putt ? end : null);
+    this.W.flag.visible = !(putt && this.remain < 7); this.dots.m.visible = this.lie === S.GREEN || putt; if (this.dots.m.visible) this.dots.set(from, pin); this.target = putt ? pin : end; const key = [this.club, this.pos.x, this.pos.z, this.spin[1]].join(); if (this.realKey !== key) { this.realKey = key; this.real = putt || this.set.mode === 'pro' ? null : this.flatYards(goalDir); } this.hud.update();
   }
+  // いまの場所（ラフなど）と道具で、100% のときに出る距離（ヤード）
+  get reach() { const c = CLUB[this.club]; return c.putter ? this.range : c.yd * lieOf(this.T, this.pos, c, this.eff) * this.eff.power; }
+  // 高低差を入れると、平らな所の何ヤード分か（無風）
+  flatYards(dir) { const s = { ...this.shotOf({}), dir, top: 0, curve: 0 }, p = powerFor(this.T, [0, 0], this.pos, s, this.P, this.eff); if (p < 1) return p * this.reach; const b = new Sim(this.T).run(shoot(this.T, this.pos, s, this.eff)), d = b.land ? dist(this.pos, b.land) / YD + CLUB[this.club].yd * 0.06 : this.reach; return this.remain / YD + (this.reach - d); }
   turn(d) { if (this.phase !== 'aim' || this.ctl.active) return; this.dir = wrap(this.dir + d); this.aimDirty = true; }
   pick(d) { if (this.phase !== 'aim' || this.ctl.active) return; const L = this.bag, i = L.findIndex((c) => c.id === this.club); this.club = L[(i + d + L.length) % L.length].id; this.setModel(); this.ch.warp = true; play('tick'); this.aim(); this.hud.showClub(CLUB[this.club]); }
   setSpin(x, y) { this.spin = [x, y]; this.aimDirty = true; }
@@ -112,7 +117,7 @@ class Game {
     this.b = shoot(this.T, this.pos, this.shotOf({ power, err, dir: this.dir + this.fix }), this.eff); this.acc = 0; this.flying = true; this.phase = 'flight'; this.ft = 0; this.dry = { ...this.pos }; this.trail.pts = []; this.trail.u.c.value.set(nice ? c.fx?.[0] || '#ffd23c' : '#8fe3ff'); this.W.flag.visible = !putt || this.remain >= 7; this.dots.m.visible = false; this.W.tee.visible = false; this.landed = false; this.slow = nice && !putt && power > 0.75 ? 0.16 : 0; this.shake = putt ? 0 : 0.25 + 0.5 * power * (nice ? 1 : 0.5);
     const p = this.W.ball.position, s = this.lie; if (c.sound) play(c.sound, 0.45 + 0.55 * power); if (putt) play('putt', power); else { if (c.sound !== 'fuwa' || s === S.SAND) play(s === S.SAND ? 'sandhit' : c.wood || c.model === 'driver' ? 'driver' : 'iron', 0.45 + 0.55 * power); const d = V(Math.cos(this.dir), 0, Math.sin(this.dir)); if (s === S.SAND) this.fx.burst(p, { n: 46, colors: ['#ffe9b8', '#f0cf8c'], v: 3.4, up: 1.3, size: 0.07, life: 0.8, dx: d.x * 2.5, dz: d.z * 2.5, g: 9 }); else if (s !== S.TEE) this.fx.burst(p, { n: 22, colors: ['#5fbf3f', '#3f8f2f', '#8a5f3a'], v: 2.6, up: 1.2, size: 0.05, life: 0.7, dx: d.x * 2.4, dz: d.z * 2.4, g: 9, shape: 2 });
       if (nice) { play('nice'); this.fx.burst(p, { n: 34, colors: c.fx || ['#fff6b0', '#ffd23c', '#ff8fc0', '#8fe3ff'], v: 5, up: 0.8, size: 0.16, life: 0.6, g: 0, shape: 1, drag: 3 }); this.fx.ring(p, '#fff2a0', 1.5, 0.4); this.fx.ring(p, '#ffffff', 2.3, 0.5); } else this.fx.ring(p, '#ffffff', 0.9, 0.35); }
-    this.hud.shot(nice ? (putt ? 'ナイスタッチ!' : power > 0.985 ? 'ふわっと会心!' : 'ナイスショット!') : Math.abs(err) > 0.6 ? (err > 0 ? '右へ…!' : '左へ…!') : '', nice);
+    this.hud.shot(nice ? (putt ? 'ナイスタッチ!' : power > 0.985 ? 'ふわっと会心!' : 'ナイスショット!') : Math.abs(err) > 0.6 ? (err > 0 ? '右へ…!' : '左へ…!') : '', nice); this.cad.hit(nice, power, err, putt);
   }
   flight(dt) {
     const b = this.b; this.ft += dt; this.acc += dt; const ball = this.W.ball; let n = 0; while (this.acc >= DT && !b.stop && n++ < 14) { this.acc -= DT; const ox = b.x, oz = b.z; this.sim.step(b); for (const e of b.events) this.event(e, b); if (!b.stop && !b.air) { const s = this.T.surface(b.x, b.z); if (s !== S.OB && s !== S.WATER) this.dry = { x: b.x, z: b.z }; } else if (b.air) { const s = this.T.surface(ox, oz); if (s !== S.OB && s !== S.WATER) this.dry = { x: ox, z: oz }; } }
@@ -123,12 +128,12 @@ class Game {
     if (e.k === 'bounce') { play('bounce', e.s, e.v); if (e.n < 4 && e.v > 1.2) { const col = { bunker: ['#ffe9b8', '#e9c582'], green: ['#c9f7b0', '#ffffff'], rough: ['#4fa53a', '#2f7f2a'] }[e.s] || ['#9be36f', '#ffffff']; this.fx.burst(b, { n: Math.min(38, 8 + e.v * 2.5), colors: col, v: 1 + e.v * 0.22, up: 1.1, size: 0.13, life: 0.6, g: 5, drag: 2 }); if (e.n === 0) { this.fx.ring(b, '#ffffff', 2.2 + e.v * 0.12, 0.6); this.landed = true; if (e.s === S.GREEN) { this.hud.shot('グリーンオン!', true); this.fx.ring(b, '#ffe27a', 4.5, 0.9); this.fx.burst(b, { n: 26, colors: ['#ffe27a', '#ffffff', '#9ff0ff'], v: 3, up: 1.6, size: 0.2, life: 0.9, g: 3, shape: 1 }); play('nice'); } } } }
     else if (e.k === 'splash') { play('splash'); this.fx.burst(b, { n: 80, colors: ['#ffffff', '#bfeeff', '#7fd6f5'], v: 4.6, up: 2.1, size: 0.2, life: 1.1, g: 11, flat: 0.35 }); this.fx.ring(b, '#ffffff', 3.5, 1); this.fx.ring(b, '#d9f6ff', 6, 1.5); }
     else if (e.k === 'leaf') { play('leaf'); this.fx.burst(b, { n: 24, colors: ['#4fae4a', '#8fd35f', '#2f7f3a'], v: 2, size: 0.2, life: 1.3, g: 2.5, shape: 2, drag: 2.5 }); }
-    else if (e.k === 'wood') { play('wood'); this.hud.shot('木に当たった!', false); } else if (e.k === 'flag') { play('flag'); this.hud.shot('旗に当たった!', true); } else if (e.k === 'lip') { play('lip'); this.hud.shot('おしいっ!', false); }
+    else if (e.k === 'wood') { play('wood'); this.hud.shot('木に当たった!', false); this.cad.say('tree', { rank: 2 }); } else if (e.k === 'flag') { play('flag'); this.hud.shot('旗に当たった!', true); } else if (e.k === 'lip') { play('lip'); this.hud.shot('おしいっ!', false); this.cad.say('lip', { rank: 3 }); }
     else if (e.k === 'cup') { play('cup'); }
   }
   settle() { // ボールが止まった
-    const b = this.b; this.phase = 'settle'; this.t = 0; this.wait = 1.1; if (b.holed) { this.phase = 'holed'; this.wait = 3; this.cheer(); const p = this.W.cup.position, d = this.strokes - this.hole.par; this.W.ball.visible = false; for (let i = d > 1 ? 3 : 0; i < 4; i++) this.fx.burst({ x: p.x, y: p.y + 0.2, z: p.z }, { n: 45, colors: ['#ff4f86', '#ffd23c', '#4cb4ff', '#8fe36f', '#ffffff', '#b48cff'], v: 3 + i, up: 1.7, size: 0.12, life: 2.4, g: 3.2, shape: 1 + (i % 2), drag: 1.4, flat: 0.5 }); this.fx.ring(p, '#fff2a0', 2.4, 0.8); this.fx.ring(p, '#ff8fc0', 4, 1.1); play(d < 0 ? 'great' : d === 0 ? 'win' : d === 1 ? 'nice' : 'lose'); if (d <= 1) play('clap'); this.hud.big(this.round.kind === 'range' ? 'カップイン!' : this.strokes === 1 ? 'ホールインワン!!' : SCORE(d), d); return; }
-    const yd = Math.round(dist(this.from, b) / YD); if (b.end === S.WATER) { this.strokes++; this.hud.shot('池ポチャ… 1打罰', false); play('sad'); this.next = this.drop(); this.wait = 1.9; } else if (b.end === S.OB) { this.strokes++; this.hud.shot('OB… 1打罰で打ち直し', false); play('sad'); this.next = { ...this.from }; this.wait = 1.9; } else { this.next = { x: b.x, z: b.z }; this.hud.shot(`${LABEL[b.end]}　${CLUB[this.club].putter ? (dist(this.from, b)).toFixed(1) + 'm' : yd + 'ヤード'}`, false, true); }
+    const b = this.b; this.phase = 'settle'; this.t = 0; this.wait = 1.1; if (b.holed) { this.phase = 'holed'; this.wait = 3; this.cad.holed(this.strokes, this.hole.par, this.round.kind === 'range'); this.cheer(); const p = this.W.cup.position, d = this.strokes - this.hole.par; this.W.ball.visible = false; for (let i = d > 1 ? 3 : 0; i < 4; i++) this.fx.burst({ x: p.x, y: p.y + 0.2, z: p.z }, { n: 45, colors: ['#ff4f86', '#ffd23c', '#4cb4ff', '#8fe36f', '#ffffff', '#b48cff'], v: 3 + i, up: 1.7, size: 0.12, life: 2.4, g: 3.2, shape: 1 + (i % 2), drag: 1.4, flat: 0.5 }); this.fx.ring(p, '#fff2a0', 2.4, 0.8); this.fx.ring(p, '#ff8fc0', 4, 1.1); play(d < 0 ? 'great' : d === 0 ? 'win' : d === 1 ? 'nice' : 'lose'); if (d <= 1) play('clap'); this.hud.big(this.round.kind === 'range' ? 'カップイン!' : this.strokes === 1 ? 'ホールインワン!!' : SCORE(d), d); return; }
+    this.cad.result(b, dist(b, this.P)); const yd = Math.round(dist(this.from, b) / YD); if (b.end === S.WATER) { this.strokes++; this.hud.shot('池ポチャ… 1打罰', false); play('sad'); this.next = this.drop(); this.wait = 1.9; } else if (b.end === S.OB) { this.strokes++; this.hud.shot('OB… 1打罰で打ち直し', false); play('sad'); this.next = { ...this.from }; this.wait = 1.9; } else { this.next = { x: b.x, z: b.z }; this.hud.shot(`${LABEL[b.end]}　${CLUB[this.club].putter ? (dist(this.from, b)).toFixed(1) + 'm' : yd + 'ヤード'}`, false, true); }
   }
   cheer() { // カップのそばで喜ぶ
     const c = this.ch, g = this.W.cup.position, rx = -Math.sin(this.dir), rz = Math.cos(this.dir); c.mode = 'idle'; c.warp = true; c.mood = this.strokes <= this.hole.par + 1 ? 'happy' : null; c.root.position.set(g.x - rx * 0.95, this.T.height(g.x - rx * 0.95, g.z - rz * 0.95), g.z - rz * 0.95); this.base = c.root.position.y; this.camNow = true;
@@ -149,7 +154,7 @@ class Game {
   get lead() { const q = this.round; return q.rs.reduce((a, r, i) => a + (q.match ? Math.sign(r - q.scores[i]) : r - q.scores[i]), 0); } // 正なら勝っている
   nextHole() { this.round.i++; return this.play(); }
   total() { // ラウンドの終わり
-    const q = this.round, n = q.scores.length, r = RIVALS.find((k) => k.id === q.rival), win = r ? Math.sign(this.lead) : 0, sum = q.scores.reduce((a, b) => a + b, 0), full = PLANS[q.kind] && n === q.holes.length, k = `${this.course.id}/${q.kind}`, b0 = full ? this.best(k) : null, coin = (full ? n * 12 : 0) + (win > 0 ? r.coin * n : 0), xp = full ? n * 10 : 0; if (coin || xp) save.add('total', { coin, xp, ...(win > 0 ? { wins: 1 } : {}) }); if (full) this.mark(k, sum); this.hud.total({ sum, par: this.pars(), win, r, coin, xp, full, best: full ? this.best(k) : null, record: full && (b0 == null || sum < b0) });
+    const q = this.round, n = q.scores.length, r = RIVALS.find((k) => k.id === q.rival), win = r ? Math.sign(this.lead) : 0, sum = q.scores.reduce((a, b) => a + b, 0), full = PLANS[q.kind] && n === q.holes.length, k = `${this.course.id}/${q.kind}`, b0 = full ? this.best(k) : null, coin = (full ? n * 12 : 0) + (win > 0 ? r.coin * n : 0), xp = full ? n * 10 : 0; if (coin || xp) save.add('total', { coin, xp, ...(win > 0 ? { wins: 1 } : {}) }); if (full) this.mark(k, sum); this.cad.say(win > 0 ? 'win' : win < 0 ? 'lose' : 'end', { rank: 4, delay: 1.2 }); this.hud.total({ sum, par: this.pars(), win, r, coin, xp, full, best: full ? this.best(k) : null, record: full && (b0 == null || sum < b0) });
   }
   pars() { const q = this.round; return q.scores.reduce((a, _, i) => a + COURSES[0].holes[q.holes[i] - 1].par, 0); }
   // ── お店 ──
@@ -179,7 +184,7 @@ class Game {
   // ── 毎フレーム ──
   frame() {
     if (this.busy) return; const n = performance.now(); let dt = Math.min(0.05, (n - this.clock) / 1000); this.clock = n; this.ct = (this.ct || 0) + dt; if (this.hud.paused) { this.r.render(this.scene, this.cam); return; }
-    this.t = (this.t || 0) + dt; let k = 1; if (this.slow > 0) { this.slow -= dt; k = 0.12; } const g = dt * k; this.keys(dt);
+    this.cad.update(dt); this.air(dt); this.t = (this.t || 0) + dt; let k = 1; if (this.slow > 0) { this.slow -= dt; k = 0.12; } const g = dt * k; this.keys(dt);
     if (this.aimDirty && this.phase === 'aim' && n - (this.aimed || 0) > (this.set.mode === 'easy' ? 90 : 30)) { this.aimDirty = false; const t = performance.now(); this.aim(); this.aimed = performance.now(); this.aimMs = this.aimed - t; } else if (this.aimDirty && this.phase === 'aim') this.stand();
     if (this.rv && !this.rv.done && (this.phase === 'intro' ? this.t > 0.5 : this.phase === 'aim' && !this.ctl.active) && (this.rf = (this.rf || 0) + 1) % 8 === 0) { this.rivalStep(); if (this.phase === 'aim') this.hud.rival(); } this.rivalMark();
     const c = this.ch; if (this.phase === 'aim') { this.ctl.update(dt); const tp = this.topOf(); if (this.ctl.active) { const u = this.ctl.state === 'aim' ? this.ctl.p : this.ctl.g; c.t += (tp * (this.ctl.state === 'aim' ? 0.9 : clamp(u, 0, 1) * 0.85) - c.t) * (1 - Math.exp(-14 * dt)); } else c.t += (tp * 0.045 * (1 + Math.sin(this.ct * 2.2)) - c.t) * (1 - Math.exp(-8 * dt)); this.hud.meter(); }
@@ -190,6 +195,10 @@ class Game {
     const seen = this.ch.root.position.distanceTo(this.cam.position) < 60; c.root.visible = seen && !(this.phase === 'aim' && this.top && false); if (seen) c.update(g); this.camera(dt);
     const near = ['title', 'aim', 'swing'].includes(this.phase) || (this.phase === 'flight' && this.ft < 0.5), fo = near ? c.root.position : this.phase === 'intro' ? this.look : this.phase === 'result' || this.phase === 'holed' ? this.W.cup.position : this.W.ball.position; this.W.shadow(near && !this.top ? 9 : 30); this.W.update(g, this.cam, fo);
     this.trail.update(this.cam); this.arc.u.t.value += dt * 1.6; this.arc.update(this.cam); this.aimLine.update(dt, this.cam); this.dots.update(dt, this.cam); this.fx.update(g, innerHeight * this.pr / 2); this.r.render(this.scene, this.cam); this.adapt(n);
+  }
+  air(dt) { // 環境音。カメラのいる所の、木の多さと水辺までの近さで変わる
+    if (this.phase === 'title') return; if (!((this.an = (this.an || 0) + 1) % 20) || !this.near) { const p = this.cam.position, T = this.T; let n = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) n += (T.cells.get(Math.floor(p.x / 10) + i + ',' + (Math.floor(p.z / 10) + j)) || []).length; this.near = { trees: Math.min(1, n / 7), pond: T.hole.water.length ? Math.max(0, T.sdWater(p.x, p.z)[0]) : 99, up: Math.max(0, p.y - T.height(clamp(p.x, T.x0, T.x1), clamp(p.z, T.z0, T.z1)) - 2) }; }
+    ambient(dt, { wind: Math.hypot(...this.wind), ...this.near });
   }
   topOf() { const m = CLUB[this.club].model; if (this.tk !== m) { this.tk = m; const k = this.ch.sw.setup(m, CLUBS[m]).tracks.keys, im = this.ch.sw.impact(m, this.ch.spec); this.tv = Math.max(...k.filter((q) => q.t < im && /トップ/.test(q.n)).map((q) => q.t), 0) || im * 0.6; } return this.tv; }
   adapt(n) { // 重いときは画面の細かさを下げる

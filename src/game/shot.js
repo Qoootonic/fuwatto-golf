@@ -21,7 +21,8 @@ export function powerFor(terrain, wind, from, s, goal, eff, { stopAt = true, fix
   let a = 0.02, z = 1; const goalD = D + (c.putter ? 0.25 : 0); if (get(1) < goalD) return 1; for (let i = 0; i < 9; i++) { const m = (a + z) / 2; get(m) < goalD ? (a = m) : (z = m); } return (a + z) / 2;
 }
 // 距離だけで選ぶ（アシストあり・なし）
-export function clubByDistance(terrain, from, pin) { const s = terrain.surface(from.x, from.z), d = dist(from, pin) / YD; if (s === S.GREEN) return 'pt'; const L = CLUB_LIST.filter((c) => !c.putter && !c.special); if (s === S.TEE && d > 190) return '1w'; const ok = L.filter((c) => c.carry * lieOf(terrain, from, c) >= d * 0.97 && !(c.model === 'driver' && s === S.SAND)); return (ok.at(-1) || L.find((c) => (s === S.TEE || s === S.FAIR ? true : c.model !== 'driver')) || L[0]).id; }
+export function clubByDistance(terrain, from, pin) { const s = terrain.surface(from.x, from.z), d = (dist(from, pin) + (terrain.height(pin.x, pin.z) - terrain.height(from.x, from.z)) * 1.1) / YD; if (s === S.GREEN) return 'pt'; // 打ち上げは遠く、打ち下ろしは近く見る
+  const L = CLUB_LIST.filter((c) => !c.putter && !c.special); if (s === S.TEE && d > 190) return '1w'; const ok = L.filter((c) => c.yd * lieOf(terrain, from, c) >= d * 0.97 && !(c.model === 'driver' && s === S.SAND)); return (ok.at(-1) || L.find((c) => (s === S.TEE || s === S.FAIR ? true : c.model !== 'driver')) || L[0]).id; }
 // 実際に飛ばしてみて選ぶ（初心者モード）。池・OB・バンカーを避け、ピンにいちばん近づくものを選ぶ
 export function clubBySim(terrain, wind, from, pin, dir, eff) {
   const s = terrain.surface(from.x, from.z); if (s === S.GREEN) return { club: 'pt', power: null }; let best = null; const sim = new Sim(terrain, { wind });

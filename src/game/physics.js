@@ -2,11 +2,11 @@
 import { S } from './terrain.js';
 import { clamp, smooth } from '../core/math.js';
 export const YD = 0.9144, DT = 1 / 120, G = 9.81, R = 0.0225, CUP = 0.085;
-const DRAG = 0.0027, LIFT = 0.0046; // 抵抗と揚力（速度の 2 乗にかかる）
+const DRAG = 0.0027, LIFT = 0.0078; // 抵抗と揚力（速度の 2 乗にかかる）
 // e: 弾み / f: 着地で失う前への速さ / mu: 転がりの抵抗 / lie: 打つときの飛距離の倍率
 export const GROUND = {
-  [S.TEE]: { e: 0.33, f: 0.56, mu: 0.25, lie: 1 }, [S.FAIR]: { e: 0.33, f: 0.56, mu: 0.25, lie: 1 }, [S.SEMI]: { e: 0.28, f: 0.6, mu: 0.36, lie: 0.95 }, [S.ROUGH]: { e: 0.2, f: 0.66, mu: 0.52, lie: 0.86 },
-  [S.SAND]: { e: 0.04, f: 0.82, mu: 1.1, lie: 0.7 }, [S.GREEN]: { e: 0.3, f: 0.3, mu: 0.062, lie: 1 }, [S.OB]: { e: 0.2, f: 0.52, mu: 0.45, lie: 1 }, [S.WATER]: { e: 0, f: 1, mu: 2, lie: 1 },
+  [S.TEE]: { e: 0.32, f: 0.6, mu: 0.3, lie: 1 }, [S.FAIR]: { e: 0.32, f: 0.6, mu: 0.3, lie: 1 }, [S.SEMI]: { e: 0.27, f: 0.64, mu: 0.42, lie: 0.95 }, [S.ROUGH]: { e: 0.19, f: 0.7, mu: 0.6, lie: 0.86 },
+  [S.SAND]: { e: 0.04, f: 0.82, mu: 1.1, lie: 0.7 }, [S.GREEN]: { e: 0.27, f: 0.58, mu: 0.062, lie: 1 }, [S.OB]: { e: 0.2, f: 0.52, mu: 0.45, lie: 1 }, [S.WATER]: { e: 0, f: 1, mu: 2, lie: 1 },
 };
 export const rollSpeed = (d) => Math.sqrt(2 * GROUND[S.GREEN].mu * G * d); // 平らなグリーンで d(m) 転がる初速
 
@@ -23,7 +23,7 @@ export class Sim {
   }
   windAt(h) { const k = 0.45 + 0.75 * smooth(0, 32, h); return [this.wind[0] * k, this.wind[1] * k]; }
   fly(b) {
-    const T = this.T, g0 = T ? T.height(b.x, b.z) : 0, [wx, wz] = this.windAt(b.y - g0), rx = b.vx - wx, ry = b.vy, rz = b.vz - wz, v = Math.hypot(rx, ry, rz), h = Math.hypot(rx, rz) || 1e-6, k = DRAG * b.drag * v, l = LIFT * b.drag * b.back * v, sd = 0.0022 * b.drag * b.side * v;
+    const T = this.T, g0 = T ? T.height(b.x, b.z) : 0, [wx, wz] = this.windAt(b.y - g0), rx = b.vx - wx, ry = b.vy, rz = b.vz - wz, v = Math.hypot(rx, ry, rz), h = Math.hypot(rx, rz) || 1e-6, k = DRAG * b.drag * v, l = LIFT * b.drag * Math.min(b.back, 1.15) * v, sd = 0.0022 * b.drag * b.side * v;
     // 揚力は進行方向に直角で上向き、横回転は水平に曲げる
     b.vx += (-k * rx - (l * rx * ry) / h - rz * sd) * DT; b.vy += (-G - k * ry + l * h) * DT; b.vz += (-k * rz - (l * rz * ry) / h + rx * sd) * DT;
     const px = b.x, py = b.y, pz = b.z; b.x += b.vx * DT; b.y += b.vy * DT; b.z += b.vz * DT; b.back *= 1 - 0.09 * DT;
@@ -37,13 +37,13 @@ export class Sim {
     let tx = b.vx - vn * nx, ty = b.vy - vn * ny, tz = b.vz - vn * nz; const tv = Math.hypot(tx, ty, tz) || 1e-6, hard = Math.min(1, -vn / 14);
     if (!b.land) b.land = { x: b.x, y: b.y, z: b.z, s }; b.events.push({ k: 'bounce', s, v: -vn, n: b.bounce }); b.bounce++;
     // 逆回転は前への勢いを削り、強ければ少し戻る
-    const bite = (s === S.GREEN ? 7.5 : s === S.SAND ? 0 : 3) * Math.max(-0.5, b.back - 0.35) * hard, nt = Math.max(-1.6, tv * (1 - P.f * (0.55 + 0.45 * hard)) - bite); tx *= nt / tv; ty *= nt / tv; tz *= nt / tv; b.back *= 0.42; b.side *= 0.3;
+    const bite = (s === S.GREEN ? 7.5 : s === S.SAND ? 0 : 4.5) * Math.max(-0.5, b.back - 0.35) * hard, nt = Math.max(-1.6, tv * (1 - P.f * (0.55 + 0.45 * hard)) - bite); tx *= nt / tv; ty *= nt / tv; tz *= nt / tv; b.back *= 0.42; b.side *= 0.3;
     const up = -vn * P.e * (1 - 0.35 * hard); if (up > 0.55) { b.vx = tx + nx * up; b.vy = ty + ny * up; b.vz = tz + nz * up; } else { b.air = false; b.vx = tx; b.vz = tz; b.vy = 0; }
   }
   roll(b) {
     const T = this.T, s = T.surface(b.x, b.z), P = GROUND[s], [gx, gz] = T.grad(b.x, b.z), v = Math.hypot(b.vx, b.vz), sl = Math.hypot(gx, gz);
     if (v < 0.045 && (0.714 * sl) / (1 + sl * sl) <= P.mu) return this.rest(b);
-    const k = 0.714 * G / (1 + sl * sl); b.vx -= gx * k * DT; b.vz -= gz * k * DT; const dv = P.mu * G * DT, v2 = Math.hypot(b.vx, b.vz); if (v2 <= dv) { b.vx = b.vz = 0; } else { b.vx *= 1 - dv / v2; b.vz *= 1 - dv / v2; }
+    const k = 0.714 * G / (1 + sl * sl); b.vx -= gx * k * DT; b.vz -= gz * k * DT; const dv = (s === S.GREEN && !b.putt ? P.mu + 0.2 * clamp((v - 0.6) / 2.4, 0, 1) : P.mu) * G * DT, v2 = Math.hypot(b.vx, b.vz); if (v2 <= dv) { b.vx = b.vz = 0; } else { b.vx *= 1 - dv / v2; b.vz *= 1 - dv / v2; }
     const px = b.x, pz = b.z; b.x += b.vx * DT; b.z += b.vz * DT; const y = T.height(b.x, b.z) + R;
     if (v > 5 && b.y + b.vy * DT - y > 0.02) { b.air = true; b.vy = gx * b.vx + gz * b.vz; } else { b.vy = (y - b.y) / DT; b.y = y; if (b.vy > 6) b.vy = 6; }
     if (this.pin) this.cup(b, px, pz); this.trunk(b);
@@ -69,9 +69,9 @@ export class Sim {
   rest(b) { b.stop = true; b.vx = b.vy = b.vz = 0; b.end = this.T.surface(b.x, b.z); }
   run(b, path, every = 6, upto = null) { let i = 0; path?.push([b.x, b.y, b.z]); while (!b.stop && !(upto === 'land' && b.land) && i < 7500) { this.step(b); if (path && ++i % every === 0) path.push([b.x, b.y, b.z]); else if (!path) i++; } path?.push([b.x, b.y, b.z]); return b; }
 }
-// クラブごとに「何 % で何 m/s か」の表を作る。平らな所で距離が power に比例するように合わせる
-const tables = new Map();
+// クラブごとに「何 % で何 m/s か」の表を作る。平らなフェアウェイで止まるまでの距離が、power に比例するように合わせる
+const FLAT = { hole: { water: [] }, height: () => 0, grad: () => [0, 0], surface: () => S.FAIR, cells: new Map() }, tables = new Map();
 export function speedFor(club, power) {
-  let t = tables.get(club.id); if (!t) { t = [0]; const sim = new Sim(null), one = (v) => { const b = launch({ x: 0, y: 0.001, z: 0 }, { speed: v, up: (club.launch * Math.PI) / 180, dir: 0, back: club.spin, drag: club.drag ?? 1 }); while (!b.stop && b.t < 60) sim.step(b); return b.x; }; for (let i = 1; i <= 24; i++) { const goal = club.carry * YD * (i / 20); let a = t[i - 1], z = Math.max(20, t[i - 1] * 1.6); while (one(z) < goal && z < 2000) z *= 1.4; for (let k = 0; k < 22; k++) { const m = (a + z) / 2; one(m) < goal ? (a = m) : (z = m); } t.push((a + z) / 2); } tables.set(club.id, t); }
+  let t = tables.get(club.id); if (!t) { t = [0]; const sim = new Sim(FLAT), one = (v) => { const b = launch({ x: 0, y: R, z: 0 }, { speed: v, up: (club.launch * Math.PI) / 180, dir: 0, back: club.spin, drag: club.drag ?? 1 }); while (!b.stop && b.t < 60) sim.step(b); return b.x; }; for (let i = 1; i <= 24; i++) { const goal = club.yd * YD * (i / 20); let a = t[i - 1], z = Math.max(20, t[i - 1] * 1.6); while (one(z) < goal && z < 2000) z *= 1.4; for (let k = 0; k < 22; k++) { const m = (a + z) / 2; one(m) < goal ? (a = m) : (z = m); } t.push((a + z) / 2); } tables.set(club.id, t); }
   const x = clamp(power, 0, 1.2) * 20, i = Math.min(23, Math.floor(x)); return t[i] + (t[i + 1] - t[i]) * (x - i);
 }

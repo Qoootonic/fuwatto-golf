@@ -3,14 +3,17 @@ import { COURSES, RANGE } from '../../src/game/data/courses.js';
 import { CLUB_LIST, CLUB } from '../../src/game/data/clubs.js';
 import { RIVALS } from '../../src/game/data/rivals.js';
 import { Terrain, S, rng } from '../../src/game/terrain.js';
-import { Sim, launch, speedFor, YD, rollSpeed, R } from '../../src/game/physics.js';
+import { Sim, launch, YD, rollSpeed, R } from '../../src/game/physics.js';
 import { shoot, windFix, powerFor, clubBySim, clubByDistance, puttRange, dist, aimPoint, cpuShot } from '../../src/game/shot.js';
 let ng = 0; const ok = (c, t) => { console.log((c ? '✓ ' : '✗ ') + t); if (!c) ng++; }, f = (n, d = 1) => n.toFixed(d);
-ok(CLUB_LIST.every((c) => !c.special || (c.model && c.note && Number.isFinite(c.price))), '特別なクラブに形・説明・値段がある');
-for (const c of CLUB_LIST) { if (c.putter) continue; const s = new Sim(null), b = launch({ x: 0, y: 0.001, z: 0 }, { speed: speedFor(c, 1), up: c.launch * Math.PI / 180, dir: 0, back: c.spin, drag: c.drag ?? 1 }); let top = 0; while (!b.stop) { s.step(b); top = Math.max(top, b.y); } const land = Math.atan2(-b.vy, b.vx) * 57.3; ok(Math.abs(b.x / YD - c.carry) < 1.5 && top > 8 && top < 45 && land > 20, `${c.name}: ${f(b.x / YD)}yd 高さ${f(top)}m 初速${f(speedFor(c, 1))}m/s 滞空${f(b.t)}秒 落下角${f(land)}°`); }
-{ const h = speedFor(CLUB['7i'], 0.5), s = new Sim(null), b = launch({ x: 0, y: 0.001, z: 0 }, { speed: h, up: CLUB['7i'].launch * Math.PI / 180, dir: 0, back: CLUB['7i'].spin }); while (!b.stop) s.step(b); ok(Math.abs(b.x / YD - 66.5) < 1.5, `7番の50%は半分の距離: ${f(b.x / YD)}yd`); }
+if (!process.argv[2]) ok(CLUB_LIST.every((c) => !c.special || (c.model && c.note && Number.isFinite(c.price))), '特別なクラブに形・説明・値段がある');
+const PART = process.argv[2] ? +process.argv[2] : null;
+if (PART === null) { // 表示のヤード = 平らな所で止まるまでの距離。転がりすぎないこと
+  const flat = (g) => ({ hole: { water: [] }, height: () => 0, grad: () => [0, 0], surface: (x) => (x < 3 ? S.TEE : g), cells: new Map() }), hit = (c, p, g) => { const T = flat(g), m = new Sim(T), b = shoot(T, { x: 0, y: R, z: 0 }, { club: c.id, power: p, dir: 0 }); let top = 0; while (!b.stop) { m.step(b); top = Math.max(top, b.y); } return { yd: b.x / YD, roll: (b.x - b.land.x) / YD, top, t: b.t }; };
+  for (const c of CLUB_LIST) { if (c.putter) continue; const a = hit(c, 1, S.FAIR), h = hit(c, 0.5, S.FAIR), g = hit(c, 1, S.GREEN), wood = c.wood || c.yd > 190; ok(Math.abs(a.yd - c.yd) < 1.5 && Math.abs(h.yd - c.yd / 2) < 2.5 && a.top > 12 && a.top < 36 && a.roll < c.yd * 0.09 && g.roll < (wood ? 22 : 13), `${c.name}: 表示${c.yd} → 100%で${f(a.yd)}・50%で${f(h.yd)}yd 転がり${f(a.roll)}（グリーン${f(g.roll)}）yd 高さ${f(a.top)}m ${f(a.t)}秒`); }
+}
 // 全ホールは時間がかかるので、4 つに分けて同時に調べる（引数なしの親が、番号つきの子を動かす）
-const PART = process.argv[2] ? +process.argv[2] : null; if (PART === null) { const { spawn } = await import('node:child_process'); const rs = await Promise.all([0, 1, 2, 3].map((i) => new Promise((res) => { const q = spawn(process.execPath, [new URL(import.meta.url).pathname, String(i)]); let o = ''; q.stdout.on('data', (d) => (o += d)); q.stderr.on('data', (d) => (o += d)); q.on('close', (c) => res({ o, c })); }))); for (const q of rs) { console.log(q.o.trim()); if (q.c) ng++; } console.log(ng ? '\n不合格があります' : '\nすべて合格'); process.exit(ng ? 1 : 0); }
+if (PART === null) { const { spawn } = await import('node:child_process'); const rs = await Promise.all([0, 1, 2, 3].map((i) => new Promise((res) => { const q = spawn(process.execPath, [new URL(import.meta.url).pathname, String(i)]); let o = ''; q.stdout.on('data', (d) => (o += d)); q.stderr.on('data', (d) => (o += d)); q.on('close', (c) => res({ o, c })); }))); for (const q of rs) { console.log(q.o.trim()); if (q.c) ng++; } console.log(ng ? '\n不合格があります' : '\nすべて合格'); process.exit(ng ? 1 : 0); }
 for (const course of COURSES) for (const hole of course.holes) {
   if (hole.no % 4 !== PART) continue;
   const t0 = performance.now(), T = new Terrain(hole), ms = performance.now() - t0; console.log(`── ${course.name} ${hole.no}番 格子${T.nx}×${T.nz} 木${T.trees.length}本 ${f(ms, 0)}ms`);
