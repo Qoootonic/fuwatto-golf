@@ -1,4 +1,7 @@
 // npm run check:extras … 天気（どの天気でもホールアウトできるか・飛距離の落ち方）、リプレイの再現、称号と道具のデータの点検
+import { readFileSync, existsSync } from 'node:fs';
+import { LOOP } from '../../src/game/audio.js';
+import { PUTTS } from '../../src/game/data/putts.js';
 import { Terrain, S } from '../../src/game/terrain.js';
 import { COURSES, courseOf } from '../../src/game/data/courses.js';
 import { SKIES, pickSky, skyLook } from '../../src/game/data/skies.js';
@@ -17,4 +20,5 @@ for (const sky in SKIES) { // 腕のよいライバルが回って、打ち切�
 for (const c of COURSES) { const seen = new Set(), R = rng(9); for (let i = 0; i < 400; i++) seen.add(pickSky(c.theme, R)); let good = [...seen].every((k) => SKIES[k]) && seen.has('sunny'); for (const k in SKIES) { const L = skyLook(THEMES[c.theme], k); if (![...L.sky.g, ...L.sky.sea, L.sky.cloud, L.fog[0], L.sun[0]].every((q) => /^#[0-9a-f]{6}$/i.test(q))) good = false; } ok(good, `${c.name} の天気: ${[...seen].map((k) => SKIES[k].name).join('・')}`); }
 { const T = new Terrain(courseOf('yama').holes[2]); T.wx = SKIES.rain.phys; let same = true; for (const gel of [false, true]) for (const club of ['1w', '7i', 'kabuto', 'penguin']) { const b = shoot(T, { x: 0, y: T.height(0, 0) + 0.05, z: 0 }, { club, dir: 0.03, power: 0.9, err: 0.2, curve: 0.3 }, { gel }), q = JSON.parse(JSON.stringify(snap(b))), o = { wind: [2, -3], pin: T.hole.pins[0] }, x = new Sim(T, o).run(b), y = new Sim(T, o).run(revive(q, club, gel)); same &&= x.x === y.x && x.z === y.z && x.t === y.t; } ok(same, 'リプレイは、保存して読みなおしても同じ所に止まる'); const run = (gel) => { const b = new Sim(T).run(shoot(T, { x: 0, y: T.height(0, 0) + 0.05, z: 0 }, { club: '7i', dir: 0, power: 1 }, { gel })); return dist(b.land, b); }; ok(run(true) < run(false) * 0.7, `ピタッとジェル: 落ちてから ${run(false).toFixed(1)}m → ${run(true).toFixed(1)}m`); }
 ok(new Set(TITLES.map((t) => t.id)).size === TITLES.length && new Set(TITLES.map((t) => t.name)).size === TITLES.length, `称号 ${TITLES.length}個`); { const a = { best: () => null, owns: () => false, cleared: () => false }; ok(TITLES.every((t) => !t.test(a, {})), '始めたばかりでは、どの称号もない'); } ok(ITEMS.every((i) => ICON2[i.icon] && i.price > 0), `使いきりの道具 ${ITEMS.length}種類`);
+{ const all = [...COURSES, ...PUTTS].map((c) => c.music || c.id), info = JSON.parse(readFileSync(new URL('../../public/audio/info.json', import.meta.url))); ok(new Set(all).size === all.length && all.every((k) => LOOP[k] && existsSync(new URL(`../../public/audio/${k}.mp3`, import.meta.url))), `コースの曲: ${all.length}コースに 1 曲ずつ、音声がある`); ok(Object.entries(LOOP).every(([k, v]) => Math.abs(v - info[k]) < 1e-4), 'くり返しの長さが、録音と合っている'); }
 console.log(bad ? '不合格があります' : 'すべて合格'); process.exit(bad ? 1 : 0);

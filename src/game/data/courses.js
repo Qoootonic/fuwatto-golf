@@ -32,9 +32,9 @@ function builder(course) {
     if (o.sea) q.sea = { side: o.sea, edge: o.edge ?? 36, lv: r1(Math.min(h, gh, ...mid.map((m) => m[2])) - 5) }; if (items.includes('is')) q.island = true; return q;
   };
 }
-const make = (c, f) => { const holes = f(builder(c)); for (const h of holes) h.theme = c.theme; return { ...c, holes }; };
+const make = (c, f) => { const holes = f(builder(c)); for (const h of holes) h.theme = c.theme; return { ...c, holes }; }; // 鳴る曲は、music:（なければコースの id）。public/audio/<名前>.mp3
 export const COURSES = [{
-  id: 'yama', name: 'やまびこコース', theme: 'mountain', level: 1, place: '高原の山あい', note: '山にかこまれた、いちばん遊びやすいコース。打ち下ろしが気持ちいい', holes: [{
+  id: 'yama', music: 'back', name: 'やまびこコース', theme: 'mountain', level: 1, place: '高原の山あい', note: '山にかこまれた、いちばん遊びやすいコース。打ち下ろしが気持ちいい', holes: [{
     no: 1, name: '見おろしの池', par: 4, seed: 7, ob: 74, wind: [0, 6],
     line: [[-40, 0, 27, 0], [0, 0, 26, 0], [40, 1, 21, 0], [75, 3, 15.5, 13], [120, 8, 10.5, 17], [170, 9, 8, 19], [208, 6, 7.4, 17], [240, 6, 7.6, 13], [272, 15, 7.2, 7], [290, 5, 11, 8], [308, -4, 13.5, 0], [345, -6, 19, 0], [400, -6, 34, 0]],
     tee: { x: 0, z: 0, h: 26, rx: 7, rz: 4.5 },

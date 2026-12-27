@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { songs } from './songs2.mjs';
 const ROOT = new URL('../../', import.meta.url).pathname, OUT = ROOT + 'public/audio/', SF2 = process.env.SF2 || '/usr/share/sounds/sf2/FluidR3_GM.sf2', PPQ = 480, RATE = 44100;
 if (!existsSync(SF2)) { console.error('サウンドフォントがありません: ' + SF2); process.exit(1); }
 mkdirSync(OUT, { recursive: true }); const TMP = mkdtempSync(tmpdir() + '/fuwa-');
@@ -15,38 +16,43 @@ const chord = (s) => { const [a, slash] = s.split('/'), m = /^([A-G][#b]?)(.*)$/
 // 前の和音になめらかにつながる押さえ方
 const voice = (c, prev, lo = 55, n = 4) => { const p = (c.pcs.length > n ? c.pcs.filter((_, i) => i !== 2) : c.pcs), all = []; for (let inv = 0; inv < p.length; inv++) { let q = lo; const v = []; for (let i = 0; i < Math.min(n, p.length); i++) { const t = p[(inv + i) % p.length]; while (q % 12 !== t) q++; v.push(q); q++; } all.push(v); } if (!prev) return all[0]; const cost = (v) => v.reduce((s, x, i) => s + Math.abs(x - (prev[i] ?? prev.at(-1))), 0); return all.sort((a, b) => cost(a) - cost(b))[0]; };
 
+let BAR = 8; // 1 小節の長さ（8 分音符いくつ分か）。3 拍子の曲は 6
 class Song {
-  constructor({ bpm, bars, swing = 0, reps = 2 }) { Object.assign(this, { bpm, bars, swing, reps }); this.ev = []; this.ch = {}; this.next = 0; }
+  constructor({ bpm, bars, swing = 0, reps = 2, beat = 8 }) { BAR = beat; Object.assign(this, { bpm, bars, swing, reps, beat }); this.ev = []; this.ch = {}; this.next = 0; }
   // 楽器: prog(GM 0〜127) / vol, pan, rev(残響), cho(コーラス)
   inst(name, prog, vol, pan = 64, rev = 40, cho = 0) { let c = 9; if (prog !== 'drum') { c = this.next++; if (c === 9) c = this.next++; } this.ch[name] = c; this.setup = [...(this.setup || []), [0xc0 | c, prog === 'drum' ? 0 : prog], [0xb0 | c, 7, vol], [0xb0 | c, 10, pan], [0xb0 | c, 91, rev], [0xb0 | c, 93, cho]]; return this; }
   // t, len は 8 分音符いくつ分か
   n(name, t, key, len, vel, loose = 1) { const e = this.swing && Math.floor(t * 2 + 1e-6) % 4 === 2 && Math.abs(t - Math.round(t)) < 0.01 && Math.round(t) % 2 === 1 ? this.swing : 0; this.ev.push([Math.max(0, (t + e) * PPQ / 2 + hum(5 * loose)), this.ch[name], key, Math.max(20, len * PPQ / 2), Math.max(1, Math.min(127, Math.round(vel + hum(5 * loose))))]); }
   // 旋律「A5/2 r/1 …」
-  mel(name, bar, txt, vel = 90, { up = 0, leg = 0.94, harm = 0, chords, grace } = {}) { let t = bar * 8, p = null; for (const w of txt.split(/[\s|]+/).filter(Boolean)) { const [k, l] = w.split('/'), len = +l; if (k !== 'r') { const m = num(k) + up, beat = t % 8 === 0 ? 7 : t % 4 === 0 ? 4 : t % 2 ? -5 : 0; if (grace && len >= 3 && p !== null && rnd() < 0.45) this.n(name, t - 0.18, m - 1, 0.2, vel - 22, 0); this.n(name, t, m, len * leg, vel + beat); if (harm) { const c = chords(t), q = [...Array(9)].map((_, i) => m - 3 - i).find((x) => c.pcs.includes(((x % 12) + 12) % 12)); if (q) this.n(harm, t, q, len * leg, vel - 16); } p = m; } t += len; } const over = t - bar * 8; if (over % 8) throw new Error(`小節が合わない(${over / 8}): ${txt.slice(0, 40)}`); return over / 8; }
+  mel(name, bar, txt, vel = 90, { up = 0, leg = 0.94, harm = 0, chords, grace } = {}) { let t = bar * BAR, p = null; for (const w of txt.split(/[\s|]+/).filter(Boolean)) { const [k, l] = w.split('/'), len = +l; if (k !== 'r') { const m = num(k) + up, beat = t % BAR === 0 ? 7 : t % (BAR === 6 ? 3 : 4) === 0 ? 4 : t % 2 ? -5 : 0; if (grace && len >= 3 && p !== null && rnd() < 0.45) this.n(name, t - 0.18, m - 1, 0.2, vel - 22, 0); this.n(name, t, m, len * leg, vel + beat); if (harm) { const c = chords(t), q = [...Array(9)].map((_, i) => m - 3 - i).find((x) => c.pcs.includes(((x % 12) + 12) % 12)); if (q) this.n(harm, t, q, len * leg, vel - 16); } p = m; } t += len; } const over = t - bar * BAR; if (over % BAR) throw new Error(`小節が合わない(${over / BAR}): ${txt.slice(0, 40)}`); return over / BAR; }
   midi() {
-    const L = this.bars * 8 * PPQ / 2, one = [], v = (n) => { const b = [n & 127]; while ((n >>= 7)) b.unshift((n & 127) | 128); return b; };
+    const L = this.bars * this.beat * PPQ / 2, one = [], v = (n) => { const b = [n & 127]; while ((n >>= 7)) b.unshift((n & 127) | 128); return b; };
     for (let r = 0; r < this.reps; r++) for (const [t, c, k, len, vel] of this.ev) { if (t >= L + 1 && r === this.reps - 1) continue; one.push([Math.round(t + r * L), 1, [0x90 | c, k, vel]], [Math.round(t + r * L + len), 0, [0x80 | c, k, 0]]); }
     one.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const us = Math.round(6e7 / this.bpm), tr = [0, 0xff, 0x51, 3, us >> 16, (us >> 8) & 255, us & 255]; for (const s of this.setup) tr.push(0, ...s); let last = 0; for (const [t, , b] of one) { tr.push(...v(t - last), ...b); last = t; } tr.push(0, 0xff, 0x2f, 0);
     const h = Buffer.alloc(22); h.write('MThd'); h.writeUInt32BE(6, 4); h.writeUInt16BE(0, 8); h.writeUInt16BE(1, 10); h.writeUInt16BE(PPQ, 12); h.write('MTrk', 14); h.writeUInt32BE(tr.length, 18); return Buffer.concat([h, Buffer.from(tr)]);
   }
-  get sec() { return (this.bars * 4 * 60) / this.bpm; }
+  get sec() { return (this.bars * this.beat * 30) / this.bpm; }
 }
 // 伴奏。和音の列「F | Dm7 | Gm7 C7」を小節に割りふる
-const lay = (txt) => txt.split('|').map((b) => b.trim().split(/\s+/).map(chord)), at = (bars, off = 0) => (t) => { const b = bars[Math.floor(t / 8) - off] || bars[0]; return b[Math.min(b.length - 1, Math.floor(((t % 8) / 8) * b.length))]; };
+const lay = (txt) => txt.split('|').map((b) => b.trim().split(/\s+/).map(chord)), at = (bars, off = 0) => (t) => { const b = bars[Math.floor(t / BAR) - off] || bars[0]; return b[Math.min(b.length - 1, Math.floor(((t % BAR) / BAR) * b.length))]; };
 const near = (p, c) => { let q = c - ((((c - p) % 12) + 12) % 12); if (c - q > 6) q += 12; return q; };
-function pad(S, name, bars, off, vel, lo = 55, n = 3) { let v; bars.forEach((b, i) => b.forEach((c, j) => { const l = 8 / b.length; v = voice(c, v, lo, n); for (const k of v) S.n(name, (off + i) * 8 + j * l, k, l * 0.98, vel, 0.6); })); }
-function comp(S, name, bars, off, hits, vel, { lo = 55, n = 4, strum = 0.03, len = 0.7, down } = {}) { let v; const get = at(bars, off); let last = null; for (let i = 0; i < bars.length; i++) hits.forEach(([t, a, l]) => { const T = (off + i) * 8 + t, c = get(Math.min(T, (off + bars.length) * 8 - 0.01)); if (c !== last) { v = voice(c, v, lo, n); last = c; } const o = down && down(t) ? [...v].reverse() : v; o.forEach((k, j) => S.n(name, T + j * strum, k, l ?? len, vel * a, 0.7)); }); }
-function bass(S, name, bars, off, kind, vel, c0 = 38) { bars.forEach((b, i) => { const nx = bars[i + 1]?.[0] || bars[0][0]; b.forEach((c, j) => { const w = 8 / b.length, T = (off + i) * 8 + j * w, r = near(c.bass, c0), f = near(c.pcs[2], r + 5), next = b[j + 1] || nx, g = near(next.bass, r), P = (t, k, l, a = 1) => S.n(name, T + t, k, l, vel * a, 0.6);
+function pad(S, name, bars, off, vel, lo = 55, n = 3) { let v; bars.forEach((b, i) => b.forEach((c, j) => { const l = BAR / b.length; v = voice(c, v, lo, n); for (const k of v) S.n(name, (off + i) * BAR + j * l, k, l * 0.98, vel, 0.6); })); }
+function comp(S, name, bars, off, hits, vel, { lo = 55, n = 4, strum = 0.03, len = 0.7, down } = {}) { let v; const get = at(bars, off); let last = null; for (let i = 0; i < bars.length; i++) hits.forEach(([t, a, l]) => { const T = (off + i) * BAR + t, c = get(Math.min(T, (off + bars.length) * BAR - 0.01)); if (c !== last) { v = voice(c, v, lo, n); last = c; } const o = down && down(t) ? [...v].reverse() : v; o.forEach((k, j) => S.n(name, T + j * strum, k, l ?? len, vel * a, 0.7)); }); }
+function bass(S, name, bars, off, kind, vel, c0 = 38) { bars.forEach((b, i) => { const nx = bars[i + 1]?.[0] || bars[0][0]; b.forEach((c, j) => { const w = BAR / b.length, T = (off + i) * BAR + j * w, r = near(c.bass, c0), f = near(c.pcs[2], r + 5), next = b[j + 1] || nx, g = near(next.bass, r), P = (t, k, l, a = 1) => S.n(name, T + t, k, l, vel * a, 0.6);
   if (kind === 'bossa') { if (w === 8) { P(0, r, 2.7); P(3, f, 0.9, 0.86); P(4, f, 2.7, 0.94); P(7, g === r ? r : g + (g > r ? -1 : 1), 0.9, 0.82); } else { P(0, r, 2.7); P(3, f, 0.9, 0.86); } }
   else if (kind === 'two') { P(0, r, w === 8 ? 3.2 : 1.8); if (w === 8) { P(4, f, 2.4, 0.92); P(6, near(c.pcs[1], r + 3), 0.9, 0.78); P(7, g + (g > r ? -2 : 2), 0.9, 0.78); } else P(2, f, 1.6, 0.86); }
+  else if (kind === 'long') P(0, r, w * 0.95);
+  else if (kind === 'waltz') { P(0, r, Math.min(w, 5) * 0.9); if (w === 6 && i % 2) P(4, g + (g > r ? -2 : 2), 1.6, 0.76); }
+  else if (kind === 'jig') { P(0, r, 1.8); if (w === 6) P(3, f, 1.8, 0.9); }
+  else if (kind === 'calypso') { P(0, r, 1.4); if (w === 8) { P(3, f, 0.9, 0.9); P(4, r + 12, 1.4, 0.86); P(7, g + (g > r ? -2 : 2), 0.9, 0.8); } }
   else if (kind === 'walk') { const L = w === 8 ? [r, near(c.pcs[1], r + 3), f, g + (g > f ? -1 : 1)] : [r, g + (g > r ? -1 : 1)]; L.forEach((k, q) => P(q * 2, k, 1.75, q % 2 ? 0.95 : 1)); }
   else { const L = w === 8 ? [[0, r, 1.4], [2, r, 0.5], [3, r + 12, 0.6], [4, f, 0.9], [5, r, 0.6], [6.5, r + 12, 0.4], [7, g + (g > r ? -1 : 1), 0.8]] : [[0, r, 1.4], [2, r, 0.5], [3, r + 12, 0.7]]; L.forEach(([t, k, l]) => P(t, k, l, t ? 0.88 : 1)); } }); }); }
 // 太鼓: K=36 S=38 R=37(ふち) H=42 O=46 P=44 B=39 T=54 C=49 Y=51(ライド) W=70(マラカス)
-const DR = { K: 36, S: 38, R: 37, H: 42, O: 46, P: 44, T: 54, C: 49, Y: 51, W: 70, G: 38, L: 45, M: 47, X: 75 };
-function drums(S, bar, bars, pat, vel = 80) { for (let i = 0; i < bars; i++) for (const k in pat) { const s = pat[k], q = 8 / s.length; [...s].forEach((c, j) => { if (c === '.') return; const a = c === 'x' ? 1 : c === 'o' ? 0.62 : c === ',' ? 0.38 : 1.2; S.n('dr', (bar + i) * 8 + j * q, DR[k], 0.4, vel * a, 0.8); }); } }
+const DR = { K: 36, S: 38, R: 37, H: 42, O: 46, P: 44, T: 54, C: 49, Y: 51, W: 70, G: 38, L: 45, M: 47, X: 75, B: 39, c: 63, l: 64, t: 81, w: 76 };
+function drums(S, bar, bars, pat, vel = 80) { for (let i = 0; i < bars; i++) for (const k in pat) { const s = pat[k], q = BAR / s.length; [...s].forEach((c, j) => { if (c === '.') return; const a = c === 'x' ? 1 : c === 'o' ? 0.62 : c === ',' ? 0.38 : 1.2; S.n('dr', (bar + i) * BAR + j * q, DR[k], 0.4, vel * a, 0.8); }); } }
 const fill = (S, bar, v = 80) => { [[4, 'S', 0.7], [5, 'S', 0.8], [6, 'M', 0.95], [6.5, 'M', 0.85], [7, 'L', 1], [7.5, 'L', 0.95]].forEach(([t, k, a]) => S.n('dr', bar * 8 + t, DR[k], 0.4, v * a)); };
 // 合いの手: 旋律が休む所に、和音の音を上へ散らす
-const spark = (S, name, bars, off, vel, up = 72) => bars.forEach((b, i) => { if (i % 2 === 0) return; const c = b.at(-1), v = voice(c, null, up, 4); v.forEach((k, j) => S.n(name, (off + i) * 8 + 4 + j, k, 1.6, vel + j * 3)); });
+const spark = (S, name, bars, off, vel, up = 72) => bars.forEach((b, i) => { if (i % 2 === 0) return; const c = b.at(-1), v = voice(c, null, up, 4); v.forEach((k, j) => S.n(name, (off + i) * BAR + BAR / 2 + j, k, 1.6, vel + j * 3)); });
 
 const SONGS = {
   // タイトル: 朝のコース。明るくはずむ
@@ -98,6 +104,7 @@ const SONGS = {
     drums(S, 0, 24, { K: 'o...o...', Y: 'x.xox.xo', P: '..x...x.', G: '....,..,' }, 54); return S;
   },
 };
+Object.assign(SONGS, songs({ Song, lay, at, pad, comp, bass, drums, fill, spark, DR }));
 // 短い曲。1 つの音声にまとめ、頭の位置を audio.js の JINGLE と合わせる（4 秒ごと）
 const J = { nice: 0, win: 1, sad: 2, clap: 3, great: 4, clear: 5, lose: 6, buy: 7, level: 8 };
 function jingles() {
@@ -118,7 +125,7 @@ function jingles() {
 function birds() { const S = new Song({ bpm: 60, bars: 8 }); S.inst('b1', 123, 84, 30, 70).inst('b2', 123, 66, 100, 90).inst('w', 122, 22, 64, 60); [[1, 74, 5], [9, 79, 6], [19, 71, 5], [27, 76, 7], [40, 80, 5], [50, 73, 6]].forEach(([t, k, l]) => S.n('b1', t, k, l, 62)); [[5, 67, 6], [15, 84, 5], [33, 69, 7], [45, 77, 6], [57, 83, 5]].forEach(([t, k, l]) => S.n('b2', t, k, l, 50)); return S; }
 
 const run = (c, a) => execFileSync(c, a, { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 });
-const want = process.argv.slice(2), info = existsSync(OUT + 'info.json') ? JSON.parse(readFileSync(OUT + 'info.json')) : {};
+const want = process.argv.slice(2), info = existsSync(OUT + 'info.json') ? JSON.parse(readFileSync(OUT + 'info.json')) : {}, made = {};
 for (const [name, make, loop, lufs, br] of [...Object.entries(SONGS).map(([k, f]) => [k, f, true, -18, '160k']), ['birds', birds, true, -30, '96k'], ['jingle', jingles, false, null, '160k']]) {
   if (want.length && !want.includes(name)) continue; seed = name.length * 7919 + 13; const S = make(), mid = `${TMP}/${name}.mid`, wav = `${TMP}/${name}.wav`, out = `${OUT}${name}.mp3`; writeFileSync(mid, S.midi());
   run('fluidsynth', ['-ni', '-r', String(RATE), '-O', 's24', '-T', 'wav', '-g', '0.55', '-o', 'synth.polyphony=512', '-o', 'synth.reverb.room-size=0.55', '-o', 'synth.reverb.damp=0.35', '-o', 'synth.reverb.width=0.9', '-o', 'synth.reverb.level=0.55', '-F', wav, SF2, mid]);
@@ -126,6 +133,6 @@ for (const [name, make, loop, lufs, br] of [...Object.entries(SONGS).map(([k, f]
   const L = S.sec, G = 0.1, cut = loop ? `atrim=start=${(L - G).toFixed(6)}:duration=${(L + G * 2).toFixed(6)},asetpts=PTS-STARTPTS,` : `apad=whole_dur=${L},atrim=duration=${L},`;
   let gain = 6; if (lufs != null) { const t = execFileSync('sh', ['-c', `ffmpeg -hide_banner -nostats -i "${wav}" -af "${cut}ebur128" -f null - 2>&1 | grep -E "^ +I:" | tail -1`]).toString(), i = parseFloat(/I:\s*(-?[\d.]+)/.exec(t)?.[1]); gain = lufs - i; }
   run('ffmpeg', ['-y', '-loglevel', 'error', '-i', wav, '-af', `${cut}equalizer=f=280:t=q:w=0.9:g=-1.5,highshelf=f=5200:g=4.5,volume=${gain.toFixed(2)}dB,alimiter=limit=0.89:level=false:attack=4:release=80`, '-ar', String(RATE), '-c:a', 'libmp3lame', '-b:a', br, out]);
-  info[name] = +L.toFixed(6); console.log(`${name}: ${L.toFixed(1)}秒 音量調整${gain.toFixed(1)}dB ${(readFileSync(out).length / 1048576).toFixed(2)}MB`);
+  made[name] = +L.toFixed(6); console.log(`${name}: ${L.toFixed(1)}秒 音量調整${gain.toFixed(1)}dB ${(readFileSync(out).length / 1048576).toFixed(2)}MB`);
 }
-writeFileSync(OUT + 'info.json', JSON.stringify(info)); rmSync(TMP, { recursive: true, force: true });
+{ const now = existsSync(OUT + 'info.json') ? JSON.parse(readFileSync(OUT + 'info.json')) : info; writeFileSync(OUT + 'info.json', JSON.stringify({ ...now, ...made })); } // 分けて同時に作っても消さない rmSync(TMP, { recursive: true, force: true });
