@@ -21,6 +21,7 @@ const KIND = { hair: 'hair', shoes: 'shoe', glove: 'plastic' };
 class Base {
   constructor(id, heads) { this.id = id; this.heads = heads; this.root = new THREE.Group(); this.mode = 'idle'; this.t = 0; this.time = Math.random() * 5; this.clubId = null; }
   bind(h) { this.scale = 1; this.h = h; this.sw = new Swinger(h); this.root.add(h.root); }
+  setFit(f) { this.fit = f || {}; this.sw.setFit(this.fit); if (this.club) this.setClub(this.clubId, this.colors?.[this.clubId]); this.warp = true; }
   setClub(id, colors) {
     if (this.club) { this.club.removeFromParent(); this.club.userData.dispose(); }
     this.clubId = id; const ok = hasClub(id, this.heads); this.club = buildClub(ok ? id : CLUBS[id].base, this.heads, ok ? colors : {}, this.sw.setup(id, CLUBS[id]).spec.L); if (!ok) loadClub(id, this.heads).then((k) => k && this.clubId === id && this.club && this.setClub(id, colors)); // 形を読む間は、もとのクラブを持つ
@@ -94,7 +95,7 @@ export class Character extends Base {
     this.refresh();
   }
   preset(name) { const p = this.def.presets[name]; this.presetName = name; this.outfit = JSON.parse(JSON.stringify(p)); this.look = { ...(this.look || { eye: this.def.eye, skin: this.def.skin, face: 'std', parts: {} }) }; this.refresh(); }
-  apply(d) { this.presetName = null; this.outfit = JSON.parse(JSON.stringify(d.outfit)); this.look = JSON.parse(JSON.stringify(d.look)); if (d.acts) this.acts = cleanActs(d.acts, this.gender); this.setShape({ ...DEFAULT_SHAPE, ...d.shape }); }
+  apply(d) { this.presetName = null; this.outfit = JSON.parse(JSON.stringify(d.outfit)); this.look = JSON.parse(JSON.stringify(d.look)); if (d.acts) this.acts = cleanActs(d.acts, this.gender); this.setFit(d.fit); this.setShape({ ...DEFAULT_SHAPE, ...d.shape }); }
   meshName(slot) { const o = this.outfit[slot]; return o ? (slot === 'glove' ? 'glove' : slot + '_' + o.id) : null; }
   refresh() { // 着せ替えの反映
     const O = tidy(this.outfit, this.gender), M = this.meshes, G = SHAPE[this.gender]; if (this.gender === 'female') O.fringe ??= FRINGE_OF[O.hair.id] || 'sweep';
@@ -141,7 +142,7 @@ export class ExternalCharacter extends Base {
     const c = new ExternalCharacter(opt.id || 'external', heads); c.name = opt.name || '外部モデル'; c.gender = opt.gender || 'female'; c.acts = cleanActs(opt.acts, c.gender); c.opt = opt; const own = mapBones(scene, opt.bones); c.ownBones = REQUIRED.every((b) => own[b]);
     const model = opt.joints ? autoRig(scene, opt) : scene, rig = model.userData.rig, body = (opt.joints && opt.body) || 'human';
     model.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
-    c.bind(new Humanoid(model, opt.joints ? { four: body === 'four' } : { height: opt.height ?? 1.65, yaw: ((opt.yaw || 0) * Math.PI) / 180, bones: opt.bones })); c.rigged = !!opt.joints; c.sw.headR = Math.max(rig?.headR || 0, 0.098 * (opt.height ?? 1.65) * (body === 'human' ? 1 : 0.7)); c.sw.wide = rig?.wide || 0; if (body !== 'human') c.sw.lean = Math.min(1, 0.45 + 0.75 * (c.h.m.leg / c.h.m.height)); // 脚が短いほど、前に倒さない
+    c.bind(new Humanoid(model, opt.joints ? { four: body === 'four' } : { height: opt.height ?? 1.65, yaw: ((opt.yaw || 0) * Math.PI) / 180, bones: opt.bones })); c.rigged = !!opt.joints; c.sw.headR = Math.max(rig?.headR || 0, 0.098 * (opt.height ?? 1.65) * (body === 'human' ? 1 : 0.7)); c.sw.wide = rig?.wide || 0; c.setFit(opt.fit); if (body !== 'human') c.sw.lean = Math.min(1, 0.45 + 0.75 * (c.h.m.leg / c.h.m.height)); // 脚が短いほど、前に倒さない
     if (rig?.tail) { const B = {}; model.traverse((o) => { if (o.isBone) B[o.name] = o; }); c.tail = new Springs(rig.tail, (n) => B[n]); for (const s of c.tail.b) s.stiff = 0.11; }
     return c;
   }

@@ -37,7 +37,7 @@ export class Terrain {
   sdSea(x, z) { const s = this.hole.sea; return s ? s.edge + noise(x / 38, 7, 21) * 7 + noise(x / 11, 3, 22) * 2 - (z - this.cz(clamp(x, this.x0, this.x1))) * s.side : 99; } // 海。波うちぎわは中心線にそって、ゆるく出入りする
   make(x, z) {
     const o = this.hole, G = o.green, T = o.tee, s = o.seed, d = z - this.cz(x), a = Math.abs(d); let h = this.ch(x);
-    const side = smooth(24, 92, a) * (o.sea && d * o.sea.side > 0 ? 0.12 : 1); h += side * (17 + 9 * noise(x / 60, z / 60, s) + (d < 0 ? 7 : 0)) + noise(x / 34, z / 30, s + 1) * (0.7 + side * 3) + noise(x / 13, z / 12, s + 2) * (0.16 + side * 0.7);
+    const K = (this.bk ??= (THEMES[o.theme] || THEMES.mountain).side ?? 1), side = smooth(24, 92, a) * (o.sea && d * o.sea.side > 0 ? 0.12 : Math.max(0.25, Math.abs(K))); h += (K < 0 ? -46 * smooth(58 + noise(x / 26, 5, s) * 7, 84, a) + side * 5 : smooth(24, 92, a) * (o.sea && d * o.sea.side > 0 ? 0.12 : K) * (17 + 9 * noise(x / 60, z / 60, s) + (d < 0 ? 7 : 0))) + noise(x / 34, z / 30, s + 1) * (0.7 + side * 3) + noise(x / 13, z / 12, s + 2) * (0.16 + side * 0.7);
     const [dw, lv] = this.sdWater(x, z); if (dw < 8) h = lerp(h, lv + 0.7 + Math.max(0, dw) * 0.16, 1 - smooth(0.5, 8, dw)); if (dw < 1.8) h = lerp(lv - 2.2, h, smooth(-6, 1.8, dw));
     const dg = this.sdGreen(x, z); const bk = G.bank || 13; if (dg < bk) { let g = G.h + (x - G.x) * G.slope[0] + (z - G.z) * G.slope[1]; for (const [bx, bz, bh, br] of G.bumps || []) g += bh * Math.exp(-((x - bx) ** 2 + (z - bz) ** 2) / (br * br)); if (G.form) g += formOf(G, x, z); h = lerp(g, h, smooth(0.8, bk, dg)); }
     const dt = this.sdTee(x, z); if (dt < 9) h = lerp(T.h, h, smooth(0.3, 9, dt));
@@ -53,9 +53,9 @@ export class Terrain {
     const [dw, lv] = this.sdWater(x, z); if (dw < 4 && this.height(x, z) < lv) return S.WATER; if (this.sdGreen(x, z) < 0) return S.GREEN; if (this.sdSand(x, z) < 0) return S.SAND; if (this.sdTee(x, z) < 0) return S.TEE; const f = this.sdFair(x, z); return f < 0 ? S.FAIR : f < 3.2 || this.sdGreen(x, z) < 2.2 ? S.SEMI : S.ROUGH;
   }
   plant() { // 木を植える。コースの中・水・グリーンのまわりは避ける
-    const R = rng(this.hole.seed * 7919 + 13), T = (this.trees = []), cells = (this.cells = new Map()); let tries = 0; const K = (THEMES[this.hole.theme] || THEMES.mountain).trees, n = Math.round(this.hole.trees * (K.n ?? 1));
+    const R = rng(this.hole.seed * 7919 + 13), T = (this.trees = []), cells = (this.cells = new Map()); let tries = 0; const K = (THEMES[this.hole.theme] || THEMES.mountain).trees, n = Math.round(this.hole.trees * (K.n ?? 1)), K0 = this.bk;
     while (T.length < n && tries++ < n * 40) {
-      const x = lerp(this.x0 + 4, this.x1 - 4, R()), z = lerp(this.z0 + 8, this.z1 - 8, R()), a = Math.abs(z - this.cz(x)), e = this.cw(x); if (a < e + 15 || (x < 80 && a < 17 + x * 0.12) || this.sdGreen(x, z) < 13 || this.sdSand(x, z) < 5 || this.sdWater(x, z)[0] < 5) continue; if (a < 42 && R() < 0.62) continue; if (x < -8 && a < 26) continue;
+      const x = lerp(this.x0 + 4, this.x1 - 4, R()), z = lerp(this.z0 + 8, this.z1 - 8, R()), a = Math.abs(z - this.cz(x)), e = this.cw(x); if (a < e + 15 || (x < 80 && a < 17 + x * 0.12) || this.sdGreen(x, z) < 13 || this.sdSand(x, z) < 5 || this.sdWater(x, z)[0] < 5) continue; if (a < 42 && R() < 0.62) continue; if (K0 < 0 && a > 56) continue; if (x < -8 && a < 26) continue;
       const pine = noise(x / 45, z / 45, 9) + R() * 0.9 > K.mix, q = pine ? K.a : K.b, k = 0.75 + R() * 0.6, t = { x, z, y: this.height(x, z) - 0.15, pine, r: (pine ? 2.1 : 2.5) * k * q.r, h: (pine ? 9.5 : 6.6) * k * q.h, k, rot: R() * 6.28, tint: R() }; if (T.some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + t.r) ** 2 * 0.55)) continue; T.push(t);
       for (let i = Math.floor((x - t.r) / 10); i <= Math.floor((x + t.r) / 10); i++) for (let j = Math.floor((z - t.r) / 10); j <= Math.floor((z + t.r) / 10); j++) { const c = i + ',' + j; (cells.get(c) || cells.set(c, []).get(c)).push(t); }
     }

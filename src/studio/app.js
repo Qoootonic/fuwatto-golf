@@ -5,7 +5,7 @@ import { loadClubHeads } from '../core/loader.js';
 import { Character, ExternalCharacter } from '../core/character.js';
 import { CLUBS } from '../core/clubspec.js';
 import { CHARACTERS, SLOTS, items, isSwim, PATTERNED } from '../core/catalog.js';
-import { checkClub } from '../core/check.js';
+import { checkClub, fixClub, good } from '../core/check.js';
 import { FACES, PARTS, MARKS, LIPS, SHADOWS } from '../core/looks.js';
 import { Roster, snapshot, clean } from '../core/roster.js';
 import { SKINS, FRINGE } from '../core/catalog.js';
@@ -62,8 +62,18 @@ class App {
   phases() { const K = this.active.sw.setup(this.club, CLUBS[this.club]).tracks.keys, s = new Set(); return K.filter((k) => !s.has(k.n) && s.add(k.n)).map((k) => [k.n, k.t]); }
   toggle() { if (!this.playing && this.t >= this.dur - 0.01) this.t = 0; this.playing = !this.playing; }
   nudge(d) { this.playing = false; this.t = THREE.MathUtils.clamp(this.t + d, 0, this.dur); this.ui.upd(); }
-  jump(q) { this.setMode('swing'); this.setClub(q.id); this.playing = false; this.t = q.shaft.hit ? q.shaft.t : q.arm.t; this.ui.draw(); }
-  async runCheck() { const c = this.active; this.busy = true; const out = []; for (const id in CLUBS) { const g = checkClub(c, id); let r, n = 0; while (!(r = g.next()).done) if (++n % 4 === 0) { const e = $('chk'); if (e) e.textContent = `${CLUBS[id].label}を調べています… ${Math.round(r.value * 100)}%`; await new Promise((k) => setTimeout(k)); } out.push(r.value); } out.who = c.name; this.report = out; this.busy = false; for (const k of this.chars) { k.setClub(this.club, this.clubColors[this.club]); k.mode = this.mode; } }
+  jump(q) { this.setMode('swing'); this.setClub(q.id); this.playing = false; { const w = q.was && !q.shaft.hit && q.arm.depth <= 0.012 ? q.was : q; this.t = w.shaft.hit ? w.shaft.t : w.arm.t; } this.ui.draw(); }
+  // 点検。fix なら、引っかかったクラブをその場で直して、もう一度調べる
+  async runCheck(fix) {
+    const c = this.active, out = [], turn = () => new Promise((k) => setTimeout(k)), say = (t, k) => { const e = $('chk'), b = $('chkbar'); if (e) e.textContent = t; if (b) b.style.width = k * 100 + '%'; }; this.stop = false; await c.ready(); this.busy = true; let k = 0; const N = Object.keys(CLUBS).length;
+    const run = async (g, f) => { let r, last = performance.now(); while (!(r = g.next()).done) if (performance.now() - last > 60) { f(r.value); await turn(); if (this.stop) return null; last = performance.now(); } return r.value; };
+    try {
+      for (const id in CLUBS) { const r = await run(checkClub(c, id), () => say(`${CLUBS[id].label}を調べています…`, k / N)); if (!r) break; out.push(r); k++; }
+      const ng = out.filter((r) => !good(r)); if (fix && !this.stop && ng.length) { this.push(c); let n = 0; for (const r of ng) { const q = await run(fixClub(c, r.id, r), (v) => say(`${r.club}を直しています…（${n + 1}/${ng.length}本め・${v.round + 1}回め）`, (n + v.k * 0.9) / ng.length)); if (!q) break; out[out.indexOf(r)] = { ...q, was: r }; n++; } if (!c.builtin) c.opt.fit = c.fit; }
+    } finally { this.busy = false; for (const q of this.chars) { q.setClub(this.club, this.clubColors[this.club]); q.mode = this.mode; q.warp = true; } }
+    out.who = c.name; out.stop = this.stop; out.fix = fix; out.id = c.id; this.report = out;
+  }
+  unfix() { const c = this.active; this.push(c); c.setFit({}); if (!c.builtin) c.opt.fit = {}; this.report = null; }
   showBones(v) { this.bonesOn = v; for (const c of this.chars) { if (c.sk) { c.sk.removeFromParent(); c.sk = null; } if (v) { c.sk = new THREE.SkeletonHelper(c.h.model); c.sk.material.depthTest = false; c.sk.material.linewidth = 2; this.stage.scene.add(c.sk); } } }
   // ── キャラ作り ──
   push(c) { const h = (c.undoList ??= []); h.push(snapshot(c)); if (h.length > 30) h.shift(); }
@@ -100,7 +110,7 @@ class App {
     if (has('wear') || has('hair')) O.extra = pick(pal);
     if (has('face')) { const P = {}; for (const k in PARTS) if (R() < 0.6) P[k] = pick(Object.keys(PARTS[k].items).filter((q) => !(k === 'brows' && q === 'none'))); if (R() < 0.7) delete P.pupil; const u = () => Math.round((R() * 1.6 - 0.8) * 10) / 10, marks = Object.keys(MARKS).filter((k) => (/stubble|goatee/.test(k) ? !F && R() < 0.12 : R() < 0.09)), eye = hsl(R(), 0.6 + R() * 0.3, 0.38 + R() * 0.16); c.look = { ...c.look, face: pick(Object.keys(FACES)), parts: P, marks, eye, eyeL: R() < 0.07 ? hsl(R(), 0.8, 0.48) : null, size: u(), gap: u(), high: u(), blush: Math.round(R() * 14) / 10, lip: F && R() < 0.4 ? pick(Object.values(LIPS)) : null, shadow: F && R() < 0.3 ? pick(Object.values(SHADOWS)) : null }; }
     if (has('skin')) c.look.skin = pick(Object.values(SKINS));
-    c.presetName = null; c.saveId = null; c.saveName = '';
+    c.setFit({}); c.presetName = null; c.saveId = null; c.saveName = '';
     if (has('act')) c.acts = Object.fromEntries(Object.entries(ACTS).map(([k, a]) => [k, pick(Object.keys(a))]));
     if (has('body')) { const G = SHAPE[c.gender], u = (k) => Math.round((R() + R() - 1) * k * 20) / 20; c.setShape({ height: Math.round(G.base + (R() + R() - 1) * (G.height[1] - G.base)), build: u(0.9), waist: u(0.8), arms: u(0.5), legs: u(0.5) }); } else c.refresh();
   }

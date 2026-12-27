@@ -6,7 +6,9 @@
 //  mk(番号, 名前, パー, 種, ティーの高さ, [[x, z, 高さ, 幅]…途中の点], [グリーンx, z, 高さ, 半径x, 半径z, 前後の傾き, 左右の傾き], { water, bunkers, wind, trees })
 import { PUTTS } from './putts.js';
 import { MORE } from './courses2.js';
+import { MORE2 } from './courses3.js';
 import { dressGreens } from './greens.js';
+import { THEMES } from './themes.js';
 function mk(no, name, par, seed, h, mid, [x, z, gh, rx, rz, sx, sz], o = {}) {
   const e = seed % 3;
   return { no, name, par, seed, ob: 74, wind: [0, o.wind ?? 6], line: [[-40, 0, h + 1, 0], [0, 0, h, 0], ...mid, [x - rx - 6, z, gh - 0.6, 7], [x, z, gh, 0], [x + 37, z, gh + 6, 0], [x + 92, z, gh + 20, 0]],
@@ -35,7 +37,7 @@ function builder(course) {
     if (o.sea) q.sea = { side: o.sea, edge: o.edge ?? 36, lv: r1(Math.min(h, gh, ...mid.map((m) => m[2])) - 5) }; if (items.includes('is')) q.island = true; if (o.deep) q.deep = true; return q;
   };
 }
-const make = (c, f) => { const holes = f(builder(c)); for (const h of holes) h.theme = c.theme; return { ...c, holes }; }; // 鳴る曲は、music:（なければコースの id）。public/audio/<名前>.mp3
+const make = (c, f) => { const holes = f(builder(c)); const flat = Math.abs(THEMES[c.theme]?.side ?? 1) < 0.5 || THEMES[c.theme]?.side < 0; for (const h of holes) { h.theme = c.theme; if (flat) { h.line.at(-2)[2] = h.green.h + 1; h.line.at(-1)[2] = h.green.h; } } /* 街などは、奥の土手を低くして遠くまで見せる */ return { ...c, holes }; }; // 鳴る曲は、music:（なければコースの id）。public/audio/<名前>.mp3
 export const COURSES = [{
   id: 'yama', music: 'back', name: 'やまびこコース', theme: 'mountain', level: 1, place: '高原の山あい', note: '山にかこまれた、いちばん遊びやすいコース。打ち下ろしが気持ちいい', holes: [{
     no: 1, name: '見おろしの池', par: 4, seed: 7, ob: 74, wind: [0, 6],
@@ -145,7 +147,7 @@ make({ id: 'yuki', name: 'こなゆきコース', theme: 'snow', level: 4, seed:
   hole(16, 'オーロラ台', 3, 172, 52, 18, 0, 'cv:92 cl gr'),
   hole(17, 'しろくまの背中', 4, 362, 16, 17, -22, 'bl:205 cx:300 gl', { dip: -4 }),
   hole(18, '冬の星座', 5, 492, 28, 15, 18, 'br:200 pl:330 bl:290 pf gr'),
-]), ...MORE.map((m) => make(...m))].sort((a, b) => a.level - b.level);
+]), ...[...MORE, ...MORE2].map((m) => make(...m))].sort((a, b) => a.level - b.level);
 for (const h of COURSES.find((c) => c.id === 'yama').holes) h.theme = 'mountain';
 for (const c of COURSES) dressGreens(c.id, c.holes); // グリーンの形とうねり
 export const courseOf = (id) => COURSES.find((c) => c.id === id) || PUTTS.find((c) => c.id === id) || COURSES[0];
@@ -156,4 +158,4 @@ export const RANGE = { id: 'range', name: '練習場', theme: 'mountain', holes:
 export const seq = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 export const PLANS = { h3: { name: '3ホール', note: 'さくっと', holes: [1, 2, 6] }, f9: { name: '前半9ホール', note: '1〜9番', holes: seq(1, 9) }, b9: { name: '後半9ホール', note: '10〜18番', holes: seq(10, 18) }, r18: { name: '18ホール', note: '通しで', holes: seq(1, 18) } };
 // 途中でやめても続けられる遊び方の、回るホール（パターゴルフは、コース選びの画面には出さない）
-export const PLAN_OF = { ...PLANS, putt: { name: '9ホール', holes: seq(1, 9) } };
+export const PLAN_OF = { ...PLANS, putt: { name: '前半9ホール', holes: seq(1, 9) }, puttb: { name: '後半9ホール', holes: seq(10, 18) }, putt18: { name: '18ホール', holes: seq(1, 18) } };

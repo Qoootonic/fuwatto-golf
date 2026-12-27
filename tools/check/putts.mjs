@@ -5,10 +5,10 @@ import { PuttTerrain } from '../../src/game/putt.js';
 import { Sim, launch, rollSpeed, R, CUP } from '../../src/game/physics.js';
 import { S } from '../../src/game/terrain.js';
 let bad = 0; const ok = (c, t) => { if (!c) { bad++; console.log('✗ ' + t); } }, PART = process.argv[2];
-if (PART == null) { const { spawn } = await import('node:child_process'); const rs = await Promise.all(PUTTS.map((c) => new Promise((res) => { const q = spawn(process.execPath, [new URL(import.meta.url).pathname, c.id]); let o = ''; q.stdout.on('data', (d) => (o += d)); q.stderr.on('data', (d) => (o += d)); q.on('close', (x) => res({ o, x })); })));
-  for (const q of rs) { console.log(q.o.trim()); if (q.x) bad++; } const N = [...PUTTS, ...COURSES].flatMap((c) => c.holes.map((h) => h.name)); ok(new Set(N).size === N.length, '名前がかぶっている: ' + N.filter((n, i) => N.indexOf(n) !== i)); console.log(bad ? '不合格があります' : `すべて合格（${PUTTS.length}コース・${PUTTS.length * 9}ホール）`); process.exit(bad ? 1 : 0); }
-const C = PUTTS.find((c) => c.id === PART), t0 = performance.now(), T = new PuttTerrain(C.holes[0], C); console.log(`── ${C.name} 格子${T.nx}×${T.nz} 木${T.trees.length} ${(performance.now() - t0).toFixed(0)}ms`); ok(C.holes.length === 9 && C.holes.every((h, i) => h.no === i + 1), '9 ホール');
-for (const h of C.holes) {
+if (PART == null) { const { spawn } = await import('node:child_process'); const rs = await Promise.all(PUTTS.flatMap((c) => [0, 9].map((h) => [c, h])).map(([c, h]) => new Promise((res) => { const q = spawn(process.execPath, [new URL(import.meta.url).pathname, c.id, h]); let o = ''; q.stdout.on('data', (d) => (o += d)); q.stderr.on('data', (d) => (o += d)); q.on('close', (x) => res({ o, x })); })));
+  for (const q of rs) { console.log(q.o.trim()); if (q.x) bad++; } const N = [...PUTTS, ...COURSES].flatMap((c) => c.holes.map((h) => h.name)); ok(new Set(N).size === N.length, '名前がかぶっている: ' + N.filter((n, i) => N.indexOf(n) !== i)); console.log(bad ? '不合格があります' : `すべて合格（${PUTTS.length}コース・${PUTTS.length * 18}ホール）`); process.exit(bad ? 1 : 0); }
+const C = PUTTS.find((c) => c.id === PART), t0 = performance.now(), HALF = +process.argv[3], T = new PuttTerrain(C.holes[HALF], C); console.log(`── ${C.name} 格子${T.nx}×${T.nz} 木${T.trees.length} ${(performance.now() - t0).toFixed(0)}ms`); ok(C.holes.length === 18 && C.holes.every((h, i) => h.no === i + 1), '18 ホール');
+for (const h of C.holes.slice(HALF, HALF + 9)) {
   const H = T.select(h.no), l = T.lane, [a, b, c, d] = l.bb; ok(c - a < 21 && d - b < 13.5, `${h.no}番 庭の区画に入らない ${(c - a).toFixed(1)}×${(d - b).toFixed(1)}`); ok(T.surface(H.tee.x, H.tee.z) === S.GREEN && T.surface(...H.pins[0]) === S.GREEN && l.sd(0, 0) < -0.4 && l.sd(...h.pin) < -0.3, `${h.no}番 打つ所かカップが道の外`);
   const g = Math.hypot(...T.grad(...H.pins[0])); ok(g < 0.06, `${h.no}番 カップの傾き ${(g * 100).toFixed(1)}%`); const way = T.way(H.tee.x, H.tee.z); ok(way < 60, `${h.no}番 道がつながっていない`);
   // ためし打ち: 1 打ごとに、向き×強さ×時刻を試し、カップへの道のりがいちばん短くなるものを選ぶ

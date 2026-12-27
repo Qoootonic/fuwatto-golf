@@ -15,7 +15,7 @@ if (PART === null) { // 表示のヤード = 平らな所で止まるまでの�
 // 全ホールは時間がかかるので、4 つに分けて同時に調べる（引数なしの親が、番号つきの子を動かす）
 if (PART === null) { const { spawn } = await import('node:child_process'); const rs = await Promise.all([0, 1, 2, 3].map((i) => new Promise((res) => { const q = spawn(process.execPath, [new URL(import.meta.url).pathname, String(i)]); let o = ''; q.stdout.on('data', (d) => (o += d)); q.stderr.on('data', (d) => (o += d)); q.on('close', (c) => res({ o, c })); }))); for (const q of rs) { console.log(q.o.trim()); if (q.c) ng++; } console.log(ng ? '\n不合格があります' : '\nすべて合格'); process.exit(ng ? 1 : 0); }
 for (const course of COURSES) for (const hole of course.holes) {
-  if (hole.no % 4 !== PART || (process.env.COURSE && course.id !== process.env.COURSE)) continue;
+  if (hole.no % 4 !== PART || (process.env.COURSE && !process.env.COURSE.split(',').includes(course.id))) continue;
   const t0 = performance.now(), T = new Terrain(hole), ms = performance.now() - t0; console.log(`── ${course.name} ${hole.no}番 格子${T.nx}×${T.nz} 木${T.trees.length}本 ${f(ms, 0)}ms`);
   const tee = { x: hole.tee.x, z: hole.tee.z }; tee.y = T.height(tee.x, tee.z) + R; ok(T.surface(tee.x, tee.z) === S.TEE, 'ティーの場所');
   for (const [px, pz] of hole.pins) { const g = T.grad(px, pz); ok(T.surface(px, pz) === S.GREEN && T.sdGreen(px, pz) < -3 && Math.hypot(...g) < 0.05, `ピン(${px},${pz}) グリーンの中・傾き${f(Math.hypot(...g) * 100)}%`); }

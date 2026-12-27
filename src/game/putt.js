@@ -1,5 +1,5 @@
 // パターゴルフの庭。Terrain と同じ使い方ができる（height / grad / surface / sd…）ので、物理・絵・画面はそのまま動く
-//  9 ホールの道を 3×3 にならべ、道のふちは「境目までの距離」でかべにする。動くかべは時刻だけで場所が決まる
+//  9 ホールの道を 3×3 にならべ（10〜18番は、もう 1 つの庭）、道のふちは「境目までの距離」でかべにする。動くかべは時刻だけで場所が決まる
 import { clamp, lerp, smooth } from '../core/math.js';
 import { Terrain, S, noise, rng } from './terrain.js';
 import { THEMES } from './data/themes.js';
@@ -31,13 +31,14 @@ export class Lane {
 export class PuttTerrain extends Terrain {
   constructor(hole, course) { super({ putt: true, hole, c: course }); }
   init({ hole, c: course }) {
-    this.course = course; this.putt = true; this.lanes = course.holes.map((h, i) => { const l = new Lane(h), row = Math.floor(i / 3), back = row % 2, col = back ? 2 - (i % 3) : i % 3, [a, b, c, d] = l.bb; l.s = back ? -1 : 1; l.ox = (col - 1) * CW - l.s * ((a + c) / 2); l.oz = (row - 1) * CH - l.s * ((b + d) / 2); l.i = i; return l; });
+    this.course = course; this.putt = true; this.from = hole.no > 9 ? 9 : 0; this.lanes = course.holes.slice(this.from, this.from + 9).map((h, i) => { const l = new Lane(h), row = Math.floor(i / 3), back = row % 2, col = back ? 2 - (i % 3) : i % 3, [a, b, c, d] = l.bb; l.s = back ? -1 : 1; l.ox = (col - 1) * CW - l.s * ((a + c) / 2); l.oz = (row - 1) * CH - l.s * ((b + d) / 2); l.i = i; return l; });
     this.x0 = -CW * 1.5 - MARGIN; this.x1 = -this.x0; this.z0 = -CH * 1.5 - MARGIN; this.z1 = -this.z0; this.cz = () => 0; this.cw = () => CH * 1.5 + 6; this.ch = () => 0;
     const water = this.lanes.flatMap((l) => l.pond.map(([x, z, rx, rz]) => { const [a, b] = this.world(l, x, z); return [a, b, rx, rz, 0, LV]; }));
     for (const l of this.lanes) { const [x, z] = this.world(l, 0, 0), [px, pz] = this.world(l, ...l.h.pin); l.hole = { ...l.h, seed: course.seed, trees: 150, wind: [0, 0], tee: { x, z, h: 0, rx: 0.5, rz: 0.5 }, green: { x: px, z: pz, rx: 2, rz: 2, h: 0 }, pins: [[px, pz]], water, bunkers: [], line: [], ob: 999 }; }
     this.select(hole.no); const axis = (a, b, m) => { const o = [a]; while (o.at(-1) < b) { const v = o.at(-1), d = Math.abs(v) - m; o.push(v + Math.min(2.6, STEP + Math.max(0, d) * 0.12)); } return new Float64Array(o); }; this.X = axis(this.x0, this.x1, CW * 1.5); this.Z = axis(this.z0, this.z1, CH * 1.5);
   }
-  select(no) { this.lane = this.lanes[no - 1]; this.hole = this.lane.hole; return this.hole; }
+  has(no) { return !!this.lanes[no - 1 - this.from]; }
+  select(no) { this.lane = this.lanes[no - 1 - this.from]; this.hole = this.lane.hole; return this.hole; }
   world(l, x, z) { return [l.ox + l.s * x, l.oz + l.s * z]; }
   local(l, x, z) { return [(x - l.ox) * l.s, (z - l.oz) * l.s]; }
   at(x, z) { const c = clamp(Math.floor(x / CW + 1.5), 0, 2), r = clamp(Math.floor(z / CH + 1.5), 0, 2); return this.lanes[r * 3 + (r % 2 ? 2 - c : c)]; } // いちばん近い道
@@ -59,7 +60,7 @@ export class PuttTerrain extends Terrain {
   grad(x, z) { const q = this.exact(x, z); if (!q) return super.grad(x, z); const [l, u, v] = q, e = 0.02; return [((l.lift(u + e, v) - l.lift(u - e, v)) / (2 * e)) * l.s, ((l.lift(u, v + e) - l.lift(u, v - e)) / (2 * e)) * l.s]; }
   surface(x, z) { const l = this.at(x, z), [u, v] = this.local(l, x, z); if (l.edge(u, v) < 0) { if (l.pond.length && l.pondAt(u, v) < -0.06) return S.WATER; return l.sand.length && l.sandAt(u, v) < 0 ? S.SAND : S.GREEN; } return this.sdFair(x, z) < 0 ? S.FAIR : S.ROUGH; }
   plant() {
-    const T = (this.trees = []), cells = (this.cells = new Map()), A = rng(this.course.seed * 977 + 5), K = THEMES[this.hole.theme].trees, n = Math.round(150 * (K.n ?? 1)); let k = 0;
+    const T = (this.trees = []), cells = (this.cells = new Map()), A = rng(this.course.seed * 977 + 5 + this.from), K = THEMES[this.hole.theme].trees, n = Math.round(150 * (K.n ?? 1)); let k = 0;
     while (T.length < n && k++ < n * 40) { const x = lerp(this.x0 + 3, this.x1 - 3, A()), z = lerp(this.z0 + 3, this.z1 - 3, A()); if (this.sdFair(x, z) < 2.5) continue; const pine = noise(x / 25, z / 25, 9) + A() * 0.9 > K.mix, q = pine ? K.a : K.b, s = 0.6 + A() * 0.5, t = { x, z, y: this.height(x, z) - 0.15, pine, r: (pine ? 2.1 : 2.5) * s * q.r, h: (pine ? 9.5 : 6.6) * s * q.h, k: s, rot: A() * 6.28, tint: A() }; if (T.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + t.r) ** 2 * 0.5)) continue; T.push(t); const c = Math.floor(x / 10) + ',' + Math.floor(z / 10); (cells.get(c) || cells.set(c, []).get(c)).push(t); }
   }
   // ── 転がる球 ── かべではね返す・加速する床・土管。clock を渡さなければ、動くかべは無い（下見の線）

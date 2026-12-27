@@ -3,7 +3,7 @@
 import { BASE } from '../core/loader.js';
 let loading = null, wait = null, quiet = false, ctx, out, se, bgm, air, vo, buf, talk = null, who = 'koharu', vmap = null, vbuf = null, course = false, env3 = null, on = { se: true, bgm: true, env: true, voice: true }, want = null, cur = null, jin = null, nature = null;
 const now = () => ctx.currentTime, semi = (n) => 440 * 2 ** ((n - 69) / 12);
-export const LOOP = { title: 66.206897, front: 76.8, back: 68.571429, rival: 60, relax: 55.384615, birds: 32, hana: 60, umi: 71.111111, momiji: 87.272727, sakura: 72, kazan: 58.181818, candy: 60.952381, port: 51.428571, ghost: 62.608696, space: 68.571429, take: 83.478261, akane: 73.846154, yuki: 80, tsuki: 75.789474 }, LV = 0.62; // くり返しの長さ（秒）は音声と合わせる
+export const LOOP = { title: 66.206897, front: 76.8, back: 68.571429, rival: 60, relax: 55.384615, birds: 32, umi: 71.111111, momiji: 87.272727, kazan: 58.181818, candy: 60.952381, port: 51.428571, ghost: 62.608696, space: 68.571429, take: 83.478261, akane: 73.846154, yuki: 80, tsuki: 75.789474, yuen: 50.232558, kobito: 71.111111, machi: 68.571429, dino: 78.367347, book: 68.571429, clock: 64, mitsurin: 73.846154, iseki: 87.272727, kaitei: 68.571429, sora: 77.419355, toy: 58.181818, festa: 60.952381 }, LV = 0.62; // くり返しの長さ（秒）は音声と合わせる
 const JINGLE = { nice: 0, win: 1, sad: 2, clap: 3, great: 4, clear: 5, lose: 6, buy: 7, level: 8 }, VOL = { nice: 0.55, win: 0.8, sad: 0.8, clap: 0.9, great: 0.85, clear: 0.9, lose: 0.85, buy: 0.75, level: 0.75 }; // 4 秒ごとに並んでいる
 export function unlock() { // iPhone は最初の指のタッチでしか音を始められない
   if (!ctx) {

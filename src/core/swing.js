@@ -62,8 +62,10 @@ export function joy(t, n, hi) {
   o.dip = clamp(-o.y / 0.13, 0, 1); return o;
 }
 export class Swinger {
-  constructor(rig) { this.rig = rig; this.rest = rig.off.hips.clone(); this.cache = {}; this.girth = 0; }
+  constructor(rig) { this.rig = rig; this.rest = rig.off.hips.clone(); this.cache = {}; this.girth = 0; this.fit = {}; }
   // 体の太さ(0〜1)。太い体ほどボールから離れて構え、腕の通り道を空ける
+  // 点検の「自動で直す」で決めた直し。{ クラブ: { g: 構えの遠さ, n: [[時刻, 幅, 手元x, y, z, シャフト角, 面の傾き], …] } }
+  setFit(f) { this.fit = f || {}; this.cache = {}; }
   setGirth(g) { if (Math.abs(g - this.girth) < 1e-4) return false; this.girth = g; this.cache = {}; return true; }
 
   // 手とグリップの関係（標準の手の座標系）
@@ -133,7 +135,7 @@ export class Swinger {
   setup(id, spec) {
     const key = id; if (this.cache[key]) return this.cache[key];
     const r = this.rig, gl = this.grip('left', spec), gr = this.grip('right', spec), lie = spec.lie * D2R, arm = r.m.arm, put = spec.clip === 'putt';
-    const reach = put ? 0.9 : 0.975, tilt = SETUP[spec.base || id].tilt * (this.lean || 1), ahead = SETUP[spec.base || id].ahead + Math.max(0, r.off.leftUpperArm.clone().add(r.off.leftShoulder).x / arm - 0.285) * 2.8 + this.girth * 0.07; // 肩幅の広い体型・太い体型は少し離れて構える
+    const reach = put ? 0.9 : 0.975, tilt = SETUP[spec.base || id].tilt * (this.lean || 1), ahead = SETUP[spec.base || id].ahead + Math.max(0, r.off.leftUpperArm.clone().add(r.off.leftShoulder).x / arm - 0.285) * 2.8 + this.girth * 0.07 + (this.fit[id]?.g || 0); // 肩幅の広い体型・太い体型は少し離れて構える
     // クラブフィッティング: 理想の前傾で両手首がちょうど届く手元の高さを探し、そこからクラブの長さを決める
     const fr = Swinger.frame(0, lie), up0 = fr.D.clone().negate(), cq = basis(fr.F, up0, fr.F.clone().cross(up0));
     const wr = (g, S, H) => H.clone().addScaledVector(fr.D, g.at - gl.at).sub(g.c.clone().applyQuaternion(cq.clone().multiply(g.q.clone().invert()))).distanceTo(r.p[S + 'UpperArm']);
@@ -181,6 +183,7 @@ export class Swinger {
         s.path = { x: pchip(xs, hs.map((h) => h.x)), y: pchip(xs, hs.map((h) => h.y)), z: pchip(xs, hs.map((h) => h.z)), a: pchip(xs, ax), pl: pchip(xs, pp) };
       }
       H = V(s.path.x(t0), s.path.y(t0), s.path.z(t0)); a = s.path.a(t0); pl = s.path.pl(t0);
+      const hit = T.keys.find((q) => q.n === 'インパクト').t; for (const [ft, w, x, y, z, da, dp] of this.fit[id]?.n || []) { const e = Math.exp(-(((t0 - ft) / w) ** 2)) * smooth(0, 0.2, t0) * smooth(0.02, 0.12, Math.abs(t0 - hit)); H.x += x * e; H.y += y * e; H.z += z * e; a += da * e; pl += dp * e; } // 構えと当たる瞬間は動かさない
     }
     this.torso(k, s.tilt); this.feet(s, k);
     if (this.girth && !put) H.addScaledVector(V(0, 0, 1).applyQuaternion(r.q.upperChest), this.girth * 0.011 * smooth(25, 80, Math.abs(k.yc)));

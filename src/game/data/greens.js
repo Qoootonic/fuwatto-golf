@@ -21,15 +21,20 @@ export const FORM = {
 // 18 ホールぶんの「形 うねり」。形を書かなければ std
 const PLAN = {
   yama: 'big flat|std flat|big tier|wide wave|std flat|big flat|bean flat|big bowl|std tier|wide flat|std ridge|big wave|std crown|bean tier|std flat|wide side|big flat|twin tier',
-  hana: 'big bowl|leaf flat|big flat|twin wave|std bowl|big flat|long tier|wide flat|leaf wave|big flat|bean bowl|std tier|wide wave|big bowl|leaf flat|big side|wide bowl|twin tier',
   umi: 'wide wave|std crown|bean flat|long wave|std redan|std crown|big flat|wide wave|twin wave|std flat|long redan|bean tier|wide valley|leaf wave|std tier|bean redan|wide flat|twin valley',
   momiji: 'std tier|std crown|bean wave|std side|leaf flat|wide tier|long three|big ridge|bean wave|std flat|long wave|wide tier|leaf ridge|std crown|big valley|std redan|bean side|twin tier',
-  sakura: 'bean flat|leaf wave|std flat|big tier|std bowl|wide redan|std tier|bean wave|twin flat|leaf bowl|long ridge|std flat|bean side|wide wave|std crown|long tier|leaf flat|big three',
   akane: 'std redan|big ridge|std flat|long wave|std crown|bean ridge|wide tier|big valley|long three|std redan|std ridge|std crown|wide wave|std redan|small bowl|big three|long valley|twin ridge',
   take: 'bean flat|leaf wave|big wave|std redan|std tier|small flat|bean wave|long three|leaf ridge|std side|small crown|big tier|std crown|bean valley|leaf side|long three|std redan|twin ridge',
   yuki: 'std crown|wide tier|std ridge|big wave|std redan|small crown|std tier|long three|bean valley|std crown|long ridge|big side|leaf wave|std tier|std redan|twin three|std crown|big three',
   tsuki: 'bean wave|std ridge|wide flat|leaf side|std crown|bean redan|big wave|long tier|leaf valley|std side|long wave|twin tier|std redan|bean three|small flat|std ridge|wide valley|twin side',
   kazan: 'std ridge|std redan|wide side|long three|std crown|small bowl|big ridge|std redan|long three|leaf ridge|long redan|twin tier|std crown|bean side|long three|big valley|small crown|twin three',
+  yuen: 'big flat|bean bowl|wide flat|big wave|std flat|leaf bowl|std tier|big flat|twin wave|wide flat|std ridge|big side|bean flat|leaf wave|std bowl|wide tier|big bowl|twin tier',
+  kobito: 'leaf flat|std crown|std bowl|big wave|bean flat|wide tier|std ridge|leaf bowl|twin side|bean wave|long flat|big crown|std redan|big three|small crown|wide valley|bean wave|twin tier',
+  machi: 'std side|long tier|wide flat|long three|std crown|big valley|wide wave|small tier|big side|small flat|std ridge|bean redan|wide tier|long wave|std side|std crown|long tier|twin side',
+  mitsurin: 'leaf wave|bean tier|wide flat|big ridge|std crown|leaf valley|big bowl|std redan|long wave|bean side|std tier|wide wave|small crown|big three|leaf ridge|wide tier|std redan|twin valley',
+  iseki: 'std tier|long three|wide side|big tier|std redan|std crown|big three|long ridge|twin wave|std side|std redan|std crown|wide valley|big three|small crown|wide tier|long three|twin tier',
+  kaitei: 'bean wave|leaf bowl|big flat|long wave|std redan|std ridge|wide bowl|bean valley|big tier|std crown|long ridge|bean redan|leaf side|wide wave|small crown|wide valley|std tier|twin wave',
+  sora: 'std ridge|bean redan|wide flat|big tier|std crown|std side|big crown|bean ridge|long three|small crown|std redan|wide tier|std valley|twin ridge|small crown|wide side|std ridge|big three',
 };
 // ホールに当てる。大きくなった分だけ、まわりのバンカーと花道を外へ動かす
 export function dressGreens(id, holes) {

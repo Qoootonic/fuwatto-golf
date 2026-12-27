@@ -4,14 +4,6 @@ export function songs({ Song, lay, at, pad, comp, bass, drums, fill, spark, DR }
   // 8 小節ずつの部分を並べる。parts は使う和音の並び
   const join = (...p) => p.flat(), W3 = [[0, 0, 0], [2, 1, 1.3], [4, 0.85, 1.3]].slice(1), crash = (S, bars, v = 60) => bars.forEach((b) => S.n('dr', b * S.beat, DR.C, 2, v));
   return {
-    // はなぞの: 花のワルツ
-    hana() {
-      const S = new Song({ bpm: 144, bars: 48, beat: 6 }), A = lay('D | Bm7 | Em7 | A7 | D | F#m7 | G A7 | D'), B = lay('G | A7 | F#m7 | Bm7 | Em7 | A7 | Dmaj7 | A7'), all = join(A, A, B, A, B, A), ch = at(all);
-      S.inst('fl', 73, 92, 52, 60).inst('ob', 68, 80, 78, 60).inst('hp', 46, 92, 84, 60).inst('st', 48, 70, 64, 75).inst('pz', 45, 84, 40, 50).inst('bs', 32, 100, 64, 20).inst('gl', 9, 60, 90, 60).inst('dr', 'drum', 70, 64, 40);
-      const a = 'F#5/2 A5/2 D6/2 | C#6/2 B5/4 | G5/2 B5/2 E6/2 | D6/2 C#6/4 | F#5/2 A5/2 D6/2 | E6/2 C#6/2 A5/2 | B5/2 D6/1 C#6/2 E6/1 | D6/4 r/2', b = 'B5/4 D6/2 | C#6/2 B5/2 A5/2 | A5/4 C#6/2 | B5/2 A5/2 F#5/2 | G5/2 A5/2 B5/2 | C#6/4 E6/2 | F#6/4 D6/2 | E6/2 D6/2 C#6/2';
-      S.mel('fl', 0, a, 84, { grace: 1 }); S.mel('ob', 8, a, 84, { harm: 'fl', chords: ch }); S.mel('st', 16, b, 86); S.mel('fl', 24, a, 90, { harm: 'ob', chords: ch, grace: 1 }); S.mel('gl', 24, a, 56, { up: 12, leg: 0.6 }); S.mel('ob', 32, b, 86); S.mel('st', 32, b, 62, { up: -12 }); S.mel('st', 40, a, 84); S.mel('fl', 40, a, 90, { harm: 'ob', chords: ch });
-      comp(S, 'pz', all, 0, W3, 62, { lo: 55, strum: 0 }); comp(S, 'hp', all, 0, [[0, 0.8, 5]], 56, { lo: 55, strum: 0.5 }); bass(S, 'bs', all, 0, 'waltz', 80); pad(S, 'st', join(A, B), 8, 38); spark(S, 'gl', A, 0, 44, 74); drums(S, 16, 32, { t: '..o.o.' }, 40); return S;
-    },
     // しおかぜ: 南の島のスチールドラム
     umi() {
       const S = new Song({ bpm: 108, bars: 32 }), A = lay('G | Em7 | C | D7 | G | G | Am7 D7 | G'), B = lay('C | D7 | Bm7 | Em7 | C | G | Am7 | D7'), all = join(A, A, B, A), ch = at(all);
@@ -28,14 +20,6 @@ export function songs({ Song, lay, at, pad, comp, bass, drums, fill, spark, DR }
       const a = 'A5/3 B5/1 C6/2 E6/2 | D6/3 B5/1 G5/4 | A5/2 C6/2 F5/2 A5/2 | G5/6 E5/2 | F5/2 A5/2 D6/2 C6/2 | B5/1 C6/1 A5/2 E5/4 | F5/2 A5/2 G#5/2 B5/2 | A5/6 r/2', b = 'C6/3 A5/1 F5/2 C6/2 | B5/3 D6/5 | E6/3 D6/1 C6/2 G5/2 | A5/6 E5/2 | F5/2 A5/2 C6/2 D6/2 | B5/3 A5/1 G5/4 | G#5/2 B5/2 D6/2 E6/2 | D6/2 B5/2 G#5/4';
       S.mel('eh', 0, a, 86, { grace: 1, up: -12 }); S.mel('vl', 8, a, 84); S.mel('cl', 8, a, 62, { up: -12 }); S.mel('cl', 16, b, 88); S.mel('ac', 16, b, 60, { harm: 'ac', chords: ch }); S.mel('vl', 24, a, 90, { harm: 'eh', chords: ch });
       comp(S, 'gt', all, 0, [[0, 0.9, 7]], 62, { lo: 48, strum: 1, n: 4 }); comp(S, 'gt', all, 0, [[4, 0.8, 3.6], [5.5, 0.6, 2]], 54, { lo: 57, strum: 0.5, n: 3 }); bass(S, 'bs', all, 0, 'two', 78, 33); pad(S, 'st', all.slice(8), 8, 44); drums(S, 8, 24, { K: 'o...o...', P: '..o...o.', W: ',,,,,,,,' }, 50); return S;
-    },
-    // さくら里: 琴と尺八。春のかすみ
-    sakura() {
-      const S = new Song({ bpm: 80, bars: 24 }), A = lay('D | Bm7 | G | A | D | F#m7 | G A | D'), B = lay('G | A | F#m7 | Bm7 | Em7 | G | A | A7'), all = join(A, B, A), ch = at(all);
-      S.inst('kt', 107, 100, 48, 55).inst('sh', 77, 88, 74, 70).inst('st', 49, 64, 64, 80).inst('hp', 46, 78, 84, 65).inst('bs', 32, 92, 64, 24).inst('fl', 73, 74, 60, 65).inst('dr', 'drum', 60, 64, 60);
-      const a = 'D5/2 E5/2 F#5/2 A5/2 | B5/3 A5/1 F#5/4 | B5/2 D6/2 B5/2 A5/2 | E5/6 r/2 | F#5/2 A5/2 B5/2 D6/2 | E6/3 D6/1 B5/2 A5/2 | B5/2 D6/2 A5/2 E5/2 | D5/6 r/2', b = 'D6/4 B5/2 D6/2 | E6/6 D6/1 B5/1 | A5/3 B5/1 A5/2 E5/2 | F#5/6 A5/2 | B5/2 E5/2 B5/2 D6/2 | D6/3 B5/1 A5/2 B5/2 | A5/3 B5/1 A5/2 E5/2 | E5/2 A5/2 B5/2 A5/2';
-      S.mel('kt', 0, a, 92, { grace: 1, leg: 1.6 }); S.mel('sh', 8, b, 86, { grace: 1 }); S.mel('kt', 8, b, 56, { up: -12, leg: 1.4 }); S.mel('sh', 16, a, 88, { grace: 1 }); S.mel('fl', 16, a, 60, { up: 12 }); S.mel('kt', 16, a, 66, { up: -12, leg: 1.4 });
-      comp(S, 'hp', all, 0, [[0, 0.9, 7], [4.5, 0.65, 3]], 54, { lo: 52, strum: 0.5 }); bass(S, 'bs', all, 0, 'long', 74); pad(S, 'st', all, 0, 42); spark(S, 'kt', A, 0, 46, 74); spark(S, 'kt', A, 16, 50, 74); drums(S, 8, 16, { t: 'o.......' }, 44); return S;
     },
     // たけのね古都: 三味線・尺八・太鼓。都節の音階
     take() {
