@@ -11,7 +11,8 @@ export class Control {
   reset() { this.state = 'idle'; this.g = 0; this.p = null; this.t = 0; this.pull = null; }
   get active() { return this.state !== 'idle'; }
   get zone() { return ZONE * this.width; }
-  down(x, y) { // 押した（マウス・指・キー）
+  down(x, y) { // 押した（マウス・指・キー・ゲームパッド）
+    if (this.lock?.()) return; // 上から見ている間は打てない
     if (this.style === 'click') {
       if (this.state === 'idle') { this.state = 'up'; this.t = 0; this.tick(); } else if (this.state === 'up' || this.state === 'fall') { if (this.g < 0.04) return this.reset(); if (this.two) return this.end(this.g, 0, false); this.p = this.g; this.state = 'aim'; this.tick(1); } else if (this.state === 'aim') { if (this.g > 0.45) return; this.done(this.g); }
     } else if (this.state === 'idle') { this.state = this.style; this.t = 0; this.pull = { x, y, dx: 0, dy: 0 }; this.tick(); }
