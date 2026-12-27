@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview --host",
     "bake": "node tools/bake/index.mjs",
-    "bake:thumbs": "node tools/bake/clubthumbs.mjs", "bake:mascots": "node tools/bake/mascots.mjs", "bake:caddie": "node tools/bake/caddiethumb.mjs", "bake:courses": "node tools/bake/coursethumb.mjs",
+    "bake:thumbs": "node tools/bake/clubthumbs.mjs", "bake:mascots": "node tools/bake/mascots.mjs", "bake:caddie": "node tools/bake/caddiethumb.mjs", "bake:maps": "node tools/bake/coursemaps.mjs", "bake:courses": "node tools/bake/coursethumb.mjs",
     "bake:voice": "python3 tools/bake/voice.py", "bake:music": "node tools/bake/music.mjs",
     "start": "node server/server.mjs",
     "check": "npm run check:game && npm run check:server && npm run check:chara && npm run check:studio && npm run check:acts", "check:studio": "node tools/check/studio.mjs",
