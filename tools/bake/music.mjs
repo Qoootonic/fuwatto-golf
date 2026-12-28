@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync, mkdtempSync, rmSync
 import { tmpdir } from 'node:os';
 import { songs } from './songs2.mjs';
 import { songs3 } from './songs3.mjs';
+import { songs4 } from './songs4.mjs';
 const ROOT = new URL('../../', import.meta.url).pathname, OUT = ROOT + 'public/audio/', SF2 = process.env.SF2 || '/usr/share/sounds/sf2/FluidR3_GM.sf2', PPQ = 480, RATE = 44100;
 if (!existsSync(SF2)) { console.error('サウンドフォントがありません: ' + SF2); process.exit(1); }
 mkdirSync(OUT, { recursive: true }); const TMP = mkdtempSync(tmpdir() + '/fuwa-');
@@ -105,7 +106,7 @@ const SONGS = {
     drums(S, 0, 24, { K: 'o...o...', Y: 'x.xox.xo', P: '..x...x.', G: '....,..,' }, 54); return S;
   },
 };
-{ const kit = { Song, lay, at, pad, comp, bass, drums, fill, spark, DR }; Object.assign(SONGS, songs(kit), songs3(kit)); }
+{ const kit = { Song, lay, at, pad, comp, bass, drums, fill, spark, DR }; Object.assign(SONGS, songs(kit), songs3(kit), songs4(kit)); }
 // 短い曲。1 つの音声にまとめ、頭の位置を audio.js の JINGLE と合わせる（4 秒ごと）
 const J = { nice: 0, win: 1, sad: 2, clap: 3, great: 4, clear: 5, lose: 6, buy: 7, level: 8 };
 function jingles() {

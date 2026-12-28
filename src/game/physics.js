@@ -44,8 +44,8 @@ export class Sim {
   roll(b) {
     if (b.up > 0) { b.uv -= G * DT; b.up += b.uv * DT; b.x += b.vx * DT; b.z += b.vz * DT; this.T.touch(b, this.clock); if (b.up <= 0) { b.up = 0; b.vx *= 0.92; b.vz *= 0.92; b.events.push({ k: 'bounce', s: S.GREEN, v: 1, n: 1 }); } b.y = this.T.height(b.x, b.z) + R + b.up; return; } // パターゴルフのジャンプ台
     const T = this.T, s = T.surface(b.x, b.z), P = T.putt && s === S.SAND ? { mu: 0.3 } : GROUND[s], wet = s === S.GREEN ? this.wx.green : this.wx.mu, [gx, gz] = T.grad(b.x, b.z), v = Math.hypot(b.vx, b.vz), sl = Math.hypot(gx, gz);
-    if (v < 0.045 && (0.714 * sl) / (1 + sl * sl) <= P.mu * wet) return this.rest(b);
-    const k = 0.714 * G / (1 + sl * sl); b.vx -= gx * k * DT; b.vz -= gz * k * DT; const dv = (s === S.GREEN && !b.putt ? P.mu + 0.2 * clamp((v - 0.6) / 2.4, 0, 1) : P.mu) * wet * (b.k?.run ?? 1) * G * DT, v2 = Math.hypot(b.vx, b.vz); if (v2 <= dv) { b.vx = b.vz = 0; } else { b.vx *= 1 - dv / v2; b.vz *= 1 - dv / v2; }
+    if (v < 0.045 && (0.714 * sl) / (1 + sl * sl) <= P.mu * wet * (T.slick?.(b.x, b.z) ?? 1)) return this.rest(b);
+    const k = 0.714 * G / (1 + sl * sl); b.vx -= gx * k * DT; b.vz -= gz * k * DT; const dv = (s === S.GREEN && !b.putt ? P.mu + 0.2 * clamp((v - 0.6) / 2.4, 0, 1) : P.mu) * wet * (T.slick?.(b.x, b.z) ?? 1) * (b.k?.run ?? 1) * G * DT, v2 = Math.hypot(b.vx, b.vz); if (v2 <= dv) { b.vx = b.vz = 0; } else { b.vx *= 1 - dv / v2; b.vz *= 1 - dv / v2; }
     const px = b.x, pz = b.z; b.x += b.vx * DT; b.z += b.vz * DT; const y = T.height(b.x, b.z) + R;
     if (v > 5 && !T.putt && b.y + b.vy * DT - y > 0.02) { b.air = true; b.vy = gx * b.vx + gz * b.vz; } else { b.vy = (y - b.y) / DT; b.y = y; if (b.vy > 6) b.vy = 6; }
     if (this.pin) this.cup(b, px, pz); if (T.touch) { if (!b.stop) { const x = b.x, z = b.z; T.touch(b, this.clock); if (b.x !== x || b.z !== z) b.y = T.height(b.x, b.z) + R; if (b.held > 50) this.rest(b); } } else this.trunk(b);

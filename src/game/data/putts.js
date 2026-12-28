@@ -1,9 +1,11 @@
 // パターゴルフのコース。1 コース 18 ホール。前半 9 つがこのファイル、後半 9 つは putts2.js で、9 つずつ 1 つの庭にならぶ。長さは m
 //  h(番号, 名前, パー, 道, 仕かけ) … 道と仕かけの言葉は puttkit.js の上にある。どのホールも「かべに当てて曲げる」のが近道になるように作る
 import { BACK } from './putts2.js';
+import { HARD } from './putts3.js';
+import { MAX } from './putts4.js';
 import { lane } from './puttkit.js';
 const h = (no, name, par, route, gims) => ({ no, name, par, ...lane(route, gims) });
-const make = (c, front) => { const holes = [...front, ...BACK[c.id](h)]; for (const q of holes) { q.putt = true; q.course = c.id; q.theme = c.theme; } return { ...c, putt: true, holes }; };
+const make = (c, front) => { const holes = [...front, ...(BACK[c.id]?.(h) || [])]; for (const q of holes) { q.putt = true; q.course = c.id; q.theme = c.theme; } return { ...c, putt: true, holes }; };
 export const PUTTS = [
   make({ id: 'pt_park', name: 'そよかぜパーク', theme: 'park', style: 'park', level: 1, seed: 31, color: '#4db35a', music: 'front', note: '花と風車の公園。かべで曲げるコツをおぼえる18ホール' }, [
     h(1, 'はじめのいっぽ', 2, 'f6 R f3.6'),
@@ -104,7 +106,7 @@ export const PUTTS = [
     h(8, '秒のすきま', 4, 'f3 t70 f4 t-140 f4 t140 f4 t-70 f2.6', '1 slide 2 0 .12 .36 .5 1.8; 2 slide 2 0 .12 .36 .5 2.2; 3 slide 2 0 .12 .36 .5 2'),
     h(9, '真夜中の十二時', 4, 'f7.6 R f4 R f3.4 L f3.4 L f4.4 o2.4', '0 step 1.8 1.4 .3; 0 mill 5 0 3.2; 1 slide 2 0 .18 .4 .5 2.6; 2 post 1.7 .3 .2; 4 cross 4.2 0 1.3 5; pin 1.5 0'),
   ]),
-  make({ id: 'pt_space', name: 'ほしぞらステーション', theme: 'space', style: 'space', level: 5, seed: 141, color: '#3a4fd0', music: 'space', note: '加速する床とワープ、大ジャンプで星の海へ。いちばん手ごわい18ホール' }, [
+  make({ id: 'pt_space', name: 'ほしぞらステーション', theme: 'space', style: 'space', level: 5, seed: 141, color: '#3a4fd0', music: 'space', note: '加速する床とワープ、大ジャンプで星の海へ。動くものと飛ぶもののまとめの18ホール' }, [
     h(1, 'カウントダウン', 3, 'f8 L f3.6 L f5', '0 boost 2.4 0 .9 .55 0 3; 0 ridge 5 .24 1.1; 1 post 1.8 .3 .2; 2 ridge 2.4 .16 .8'),
     h(2, 'クレーター', 4, 'f3.4 x2.2 f4 x2.4 R f4 x2.2 L f3.4', '1 bump 0 .8 -.16 .9; 1 bump 4 -.9 .18 .8; 1 post 4 .3 .24; 2 bump 4 .7 -.16 .9; 2 post 4.2 -.5 .24'),
     h(3, 'ワープ航法', 4, 'f4 o1.8 R f3.4 | @4,0,-90 f3.4 | @13,4.6,180 f1.4 | @9,4.6,-90 f5.6 R f3.6', '1 warp 3.1 0 4; 2 warp 3.1 0 3; 4 post 2.8 .3 .2; 0 post 1.9 .2 .2'),
@@ -115,4 +117,6 @@ export const PUTTS = [
     h(8, 'ブラックホール', 4, 'f3 f3.8 o3 L f4.4 o2.2', '1 pond 3.8 0 .9 .9; 1 bump 3.8 0 -.26 2; 1 post 1.9 0 .22; 2 pond 4.4 -.9 .6 .5; 2 post 2.9 .2 .2; pin .7 .5'),
     h(9, 'さいごの着陸', 4, 'f8.4 R f3.8 R f3.6 L f3.2 L f4 o2.3', '0 mill 3 0 3.4; 0 step 5 1.8 .3; 1 slide 1.9 0 .16 .4 .5 2.6; 2 boost 1.4 0 .6 .55 0 1.5; 4 post 2.6 0 .22; 4 post 4.2 1.2 .22; pin .8 -.2'),
   ]),
+  ...HARD(h, make), // むずかしい 5 コース（putts3.js）
+  ...MAX(h, make), // もっとむずかしい 5 コース（putts4.js）
 ];

@@ -3,6 +3,7 @@
 //       w1.2 ここから道の幅の半分 / o2.2 丸い広場 s2 四角い広場 d2 ひし形の広場 x2 六角の広場（いまの場所が中心） / | @x,z,向き べつの道をかきはじめる
 //  仕かけ（; で区切る）:  道の番号（f の順に 0,1,2…）  種類  その道に入ってからの距離  右へのずれ  数値…
 //       box 前後 左右 [度]  かべ / kick 前後 左右 [度]  よくはね返る板 / post 半径 / bump 高さ 広さ / sand・pond 前後 左右 / bridge 前後 左右 / slide 前後 左右 ゆれ幅 秒 / cross 腕の長さ 秒（回る十字）
+//       ice 前後 左右 前後の半径 左右の半径（つるつるの床） / gate 前後 左右 [度] 秒 ずらし（出たり引っこんだりするかべ。ずらしは 0〜1）
 //       mill 秒 / boost 前後 左右 度 強さ / warp 出口になる道の番号 / hop 強さ（ジャンプ台） / ridge 高さ 幅・step 長さ 高さ（ずれは書かない。道と同じ向きの帯ぜんぶに効く） / pin 前後 左右（カップを、終点からずらす）
 const D = Math.PI / 180, rnd = (v) => Math.round(v * 1000) / 1000;
 export function lane(route, gims = '') {
@@ -25,9 +26,9 @@ export function lane(route, gims = '') {
   let pin = [end.x, end.z];
   for (const g of gims.split(';').map((q) => q.trim()).filter(Boolean)) {
     const [n, k, ...S] = g.split(/\s+/); if (n === 'pin') { const [d, v] = [k, S[0]].map(Number), c = Math.cos(end.a * D), s = Math.sin(end.a * D); pin = [end.x + c * d - s * v, end.z + s * d + c * v]; continue; }
-    const l = legs[+n], N = S.map(Number), c = Math.cos(l.a * D), s = Math.sin(l.a * D), at = (d, v) => [rnd(l.x + c * d - s * v), rnd(l.z + s * d + c * v)], P = at(N[0], k === 'ridge' || k === 'step' ? 0 : N[1]), z = Math.abs(s) > 0.7, sw = (p, q) => (z ? [q, p] : [p, q]);
-    if (k === 'box' || k === 'kick') f.push([k, ...P, N[2], N[3], ((N[4] || 0) + l.a) * D]); else if (k === 'post') f.push([k, ...P, N[2]]); else if (k === 'bump') f.push([k, ...P, N[2], N[3]]); else if (k === 'sand' || k === 'pond' || k === 'bridge') f.push([k, ...P, ...sw(N[2], N[3])]);
-    else if (k === 'slide') f.push([k, ...P, ...sw(N[2], N[3]), rnd(-s * N[4]), rnd(c * N[4]), N[5]]); else if (k === 'cross') f.push([k, ...P, N[2], N[3]]); else if (k === 'mill') f.push([k, ...P, N[2]]); else if (k === 'boost') f.push([k, ...P, N[2], N[3], ((N[4] || 0) + l.a) * D, N[5]]); else if (k === 'warp') { const e = legs[N[2]]; f.push([k, ...P, rnd(e.x), rnd(e.z), e.a * D]); }
+    const l = legs[+n]; if (!l) throw new Error('その番号の道がない: ' + g + ' ← ' + route); const N = S.map(Number), c = Math.cos(l.a * D), s = Math.sin(l.a * D), at = (d, v) => [rnd(l.x + c * d - s * v), rnd(l.z + s * d + c * v)], P = at(N[0], k === 'ridge' || k === 'step' ? 0 : N[1]), z = Math.abs(s) > 0.7, sw = (p, q) => (z ? [q, p] : [p, q]);
+    if (k === 'box' || k === 'kick') f.push([k, ...P, N[2], N[3], ((N[4] || 0) + l.a) * D]); else if (k === 'post') f.push([k, ...P, N[2]]); else if (k === 'bump') f.push([k, ...P, N[2], N[3]]); else if (k === 'sand' || k === 'pond' || k === 'ice' || k === 'bridge') f.push([k, ...P, ...sw(N[2], N[3])]);
+    else if (k === 'slide') f.push([k, ...P, ...sw(N[2], N[3]), rnd(-s * N[4]), rnd(c * N[4]), N[5]]); else if (k === 'gate') f.push([k, ...P, N[2], N[3], ((N[4] || 0) + l.a) * D, N[5], N[6] || 0]); else if (k === 'cross') f.push([k, ...P, N[2], N[3]]); else if (k === 'mill') f.push([k, ...P, N[2]]); else if (k === 'boost') f.push([k, ...P, N[2], N[3], ((N[4] || 0) + l.a) * D, N[5]]); else if (k === 'warp') { const e = legs[N[2]]; f.push([k, ...P, rnd(e.x), rnd(e.z), e.a * D]); }
     else if (k === 'hop') f.push([k, ...P, l.w, l.a * D, N[2]]); else if (k === 'ridge') f.push(z ? ['ridgez', P[1], N[1], N[2]] : ['ridge', P[0], N[1], N[2]]);
     else if (k === 'step') { const Q = at(N[0] + N[1], 0), i = z ? 1 : 0, up = Q[i] > P[i]; f.push([z ? 'stepz' : 'step', Math.min(P[i], Q[i]), Math.max(P[i], Q[i]), up ? N[2] : -N[2]]); } else throw new Error('仕かけの言葉がわからない: ' + g);
   }

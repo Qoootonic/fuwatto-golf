@@ -12,7 +12,7 @@ const seg = (x, z, [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, t 
 // 道 1 本（ホールの中の座標）
 export class Lane {
   constructor(h) {
-    this.h = h; const F = (k) => h.f.filter((q) => q[0] === k).map((q) => q.slice(1)); for (const k of ['bump', 'ridge', 'step', 'stepz', 'bank', 'sand', 'pond', 'bridge', 'island', 'box', 'post', 'slide', 'mill', 'boost', 'warp', 'kick', 'cross', 'hop', 'ridgez']) this[k] = F(k);
+    this.h = h; const F = (k) => h.f.filter((q) => q[0] === k).map((q) => q.slice(1)); for (const k of ['bump', 'ridge', 'step', 'stepz', 'bank', 'sand', 'pond', 'bridge', 'island', 'box', 'post', 'slide', 'mill', 'boost', 'warp', 'kick', 'cross', 'hop', 'ridgez', 'ice', 'gate']) this[k] = F(k);
     this.walls = [...this.box]; for (const [x, z] of this.mill) for (const s of [-1, 1]) this.walls.push([x, z + s * (MILL + 0.5), 0.55, 0.5]); // 風車の土台
     const B = [99, 99, -99, -99], add = (x, z, r) => { B[0] = Math.min(B[0], x - r); B[1] = Math.min(B[1], z - r); B[2] = Math.max(B[2], x + r); B[3] = Math.max(B[3], z + r); }; for (const s of h.shape) s[0] === 'o' ? add(s[1], s[2], s[3]) : s[0] === 'g' ? s.slice(1).forEach((p) => add(p[0], p[1], 0)) : s.slice(2).forEach((p) => add(p[0], p[1], s[1])); this.bb = B; this.polys = h.shape.map((s) => (s[0] === 'g' ? s.slice(1) : null));
   }
@@ -21,11 +21,15 @@ export class Lane {
   sd(x, z) { return Math.max(this.edge(x, z), -this.inner(x, z)); }
   pondAt(x, z) { let d = 99; for (const p of this.pond) d = Math.min(d, ell(x, z, p)); for (const b of this.bridge) d = Math.max(d, -box(x, z, b)); for (const [cx, cz, r] of this.island) d = Math.max(d, r - Math.hypot(x - cx, z - cz)); return d; }
   sandAt(x, z) { let d = 99; for (const p of this.sand) d = Math.min(d, ell(x, z, p)); return d; }
+  iceAt(x, z) { for (const p of this.ice) if (ell(x, z, p) < 0) return true; return false; }
+  timed() { return !!(this.slide.length || this.mill.length || this.cross.length || this.gate.length); }
+  // 出たり引っこんだりするかべ: 0 = 引っこんでいる、1 = 出ている
+  pop(t, [, , , , , T, o]) { const u = (((t / T + o) % 1) + 1) % 1; return smooth(0.46, 0.54, u) * smooth(1, 0.92, u); }
   lift(x, z) {
     let h = 0; for (const [cx, cz, a, r] of this.bump) h += a * Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / (r * r)); for (const [cx, a, w] of this.ridge) { const u = Math.abs(x - cx) / w; if (u < 1) h += a * (0.5 + 0.5 * Math.cos(u * Math.PI)); } for (const [cz, a, w] of this.ridgez) { const u = Math.abs(z - cz) / w; if (u < 1) h += a * (0.5 + 0.5 * Math.cos(u * Math.PI)); } for (const [a, b, d] of this.step) h += d * smooth(a, b, x); for (const [a, b, d] of this.stepz) h += d * smooth(a, b, z); for (const [a, b, k] of this.bank) h += k * z * smooth(a - 0.8, a, x) * smooth(b + 0.8, b, x); return h;
   }
   // 動くかべの、時刻 t の場所
-  moving(t) { const L = this.slide.map(([x, z, hx, hz, dx, dz, T]) => { const s = Math.sin((t / T) * 6.2832), v = (Math.cos((t / T) * 6.2832) * 6.2832) / T; return { b: [x + dx * s, z + dz * s, hx, hz], v: [dx * v, dz * v] }; }); for (const [x, z, T] of this.mill) if (this.shut(t, T)) L.push({ b: [x - 0.62, z, 0.05, MILL + 0.1], v: [0, 0], mill: true }); for (const [x, z, r, T] of this.cross) { const a = this.turn(t, T), w = 6.2832 / T; for (const q of [0, 1.5708]) L.push({ b: [x, z, r, 0.07, a + q], at: (u, v) => [-w * (v - z), w * (u - x)], v: [0, 0], cross: true }); } return L; }
+  moving(t) { const L = this.slide.map(([x, z, hx, hz, dx, dz, T]) => { const s = Math.sin((t / T) * 6.2832), v = (Math.cos((t / T) * 6.2832) * 6.2832) / T; return { b: [x + dx * s, z + dz * s, hx, hz], v: [dx * v, dz * v] }; }); for (const [x, z, T] of this.mill) if (this.shut(t, T)) L.push({ b: [x - 0.62, z, 0.05, MILL + 0.1], v: [0, 0], mill: true }); for (const g of this.gate) if (this.pop(t, g) > 0.4) L.push({ b: g.slice(0, 5), v: [0, 0], gate: true }); for (const [x, z, r, T] of this.cross) { const a = this.turn(t, T), w = 6.2832 / T; for (const q of [0, 1.5708]) L.push({ b: [x, z, r, 0.07, a + q], at: (u, v) => [-w * (v - z), w * (u - x)], v: [0, 0], cross: true }); } return L; }
   turn(t, T) { return (t / T) * 6.2832; } // 回る十字の角度。T 秒で 1 回り
   spin(t, T) { return (t / T) * 1.5708 * 1; } // 風車の羽の角度。T 秒で 1 枚分
   shut(t, T) { const u = ((t / T) % 1 + 1) % 1; return u < 0.17 || u > 0.83; } // 羽が下に来ている間
@@ -61,6 +65,7 @@ export class PuttTerrain extends Terrain {
   height(x, z) { const q = this.exact(x, z); return q ? q[0].lift(q[1], q[2]) : super.height(x, z); }
   grad(x, z) { const q = this.exact(x, z); if (!q) return super.grad(x, z); const [l, u, v] = q, e = 0.02; return [((l.lift(u + e, v) - l.lift(u - e, v)) / (2 * e)) * l.s, ((l.lift(u, v + e) - l.lift(u, v - e)) / (2 * e)) * l.s]; }
   surface(x, z) { const l = this.at(x, z), [u, v] = this.local(l, x, z); if (l.edge(u, v) < 0) { if (l.pond.length && l.pondAt(u, v) < -0.06) return S.WATER; return l.sand.length && l.sandAt(u, v) < 0 ? S.SAND : S.GREEN; } return this.sdFair(x, z) < 0 ? S.FAIR : S.ROUGH; }
+  slick(x, z) { const l = this.lane; return l.ice.length && l.iceAt(...this.local(l, x, z)) ? 0.3 : 1; } // つるつるの床は、転がりにくさが 3 割
   plant() {
     const T = (this.trees = []), cells = (this.cells = new Map()), A = rng(this.course.seed * 977 + 5 + this.from), K = THEMES[this.hole.theme].trees, n = Math.round(150 * (K.n ?? 1)); let k = 0;
     while (T.length < n && k++ < n * 40) { const x = lerp(this.x0 + 3, this.x1 - 3, A()), z = lerp(this.z0 + 3, this.z1 - 3, A()); if (this.sdFair(x, z) < 2.5) continue; const pine = noise(x / 25, z / 25, 9) + A() * 0.9 > K.mix, q = pine ? K.a : K.b, s = 0.6 + A() * 0.5, t = { x, z, y: this.height(x, z) - 0.15, pine, r: (pine ? 2.1 : 2.5) * s * q.r, h: (pine ? 9.5 : 6.6) * s * q.h, k: s, rot: A() * 6.28, tint: A() }; if (T.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + t.r) ** 2 * 0.5)) continue; T.push(t); const c = Math.floor(x / 10) + ',' + Math.floor(z / 10); (cells.get(c) || cells.set(c, []).get(c)).push(t); }
