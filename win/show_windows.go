@@ -26,7 +26,7 @@ func show(url, dir string) error {
 			if _, err := os.Stat(f); err != nil {
 				continue
 			}
-			c := exec.Command(f, "--app="+url, "--user-data-dir="+filepath.Join(dir, "window"), "--window-size=1280,800", "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--autoplay-policy=no-user-gesture-required")
+			c := exec.Command(f, "--app="+url, "--user-data-dir="+filepath.Join(dir, "window"), "--window-size=1280,800", "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--disable-features=Translate,msEdgeTranslate", "--autoplay-policy=no-user-gesture-required")
 			if c.Start() == nil {
 				go func() { _ = c.Wait() }()
 				return nil

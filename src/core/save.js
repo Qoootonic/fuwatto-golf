@@ -45,6 +45,6 @@ class Save {
     } catch { this.state = this.server || this.srv ? 'offline' : 'local'; this.emit([]); }
     this.busy = false; if (this.again) { this.again = false; this.soon(); }
   }
-  get label() { const n = this.dirty().length; return !this.ok ? 'この端末には保存できません' : this.state === 'sync' ? '家のPCと同期ずみ' : this.state === 'offline' ? `家のPCにつながりません（${n}件をあとで送ります）` : 'この端末に保存'; }
+  get label() { const n = this.dirty().length; return !this.ok ? 'この端末には保存できません' : globalThis.FUWATTO_EXE && this.state === 'sync' ? 'このPCに保存' : this.state === 'sync' ? '家のPCと同期ずみ' : this.state === 'offline' ? `家のPCにつながりません（${n}件をあとで送ります）` : 'この端末に保存'; }
 }
 export const save = new Save(); export const newId = rid; export { MAX_THUMB };

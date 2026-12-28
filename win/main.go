@@ -39,7 +39,7 @@ const (
 	maxBlob  = 120e6
 	maxBlobs = 60
 	// 窓が開いている間だけつながる線。すべて切れたら終わる
-	aliveJS = `<link rel="icon" href="/app-icon.png"><script>window.FUWATTO_EXE=1;new EventSource('/api/alive')</script></head>`
+	aliveJS = `<meta name="google" content="notranslate"><link rel="icon" href="/app-icon.png"><script>window.FUWATTO_EXE=1;new EventSource('/api/alive')</script></head>`
 )
 
 var (
