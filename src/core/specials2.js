@@ -1,6 +1,7 @@
 // 特別なクラブの見た目（その 2）。形は tools/bake/specials2.mjs、1 本ずつ public/models/clubs/<id>.glb にあり、使うときに読む
 //  短い書き方: 表示名, もとのクラブ, [シャフトの上の色, 下の色, しまの細かさ], 口金の色, { 色の名前: [表示名, 色] }, '形 材質 色 a の色 b の色 つや' の並び
 //    材質: p 樹脂 / m 金属 / c 布 / g 光る。色は $名前 か #rrggbb。形の名前は、頭の「id_」を省く
+import { more } from './specials3.js';
 const METAL = '#dfe3ea', KIND = { p: 'plastic', m: 'metal', c: 'cloth', g: 'plastic' };
 const def = (id, label, base, shaft, ring, colors, rows) => ({ label, base, shaft, ring, colors, file: id, parts: rows.map((r) => { const [n, k, color, a, b, gloss] = r.split(' '); return [n[0] === '@' ? n.slice(1) : `${id}_${n}`, { kind: KIND[k], color, ...(a && a !== '-' ? { a } : {}), ...(b && b !== '-' ? { b } : {}), gloss: +(gloss || (k === 'm' ? 0.26 : 0.3)), ...(k === 'g' ? { glow: 0.35, glowColor: color } : {}) }]; }) });
 const out = {}, F = `${METAL}`;
@@ -55,4 +56,5 @@ putter('sushi', 'えびずしパター', ['#ffffff', '#ff7a4a', 6], { main: ['�
 putter('kuruma', 'くるまパター', ['#ffffff', '#2f7de0', 4], { main: ['車体', '#ffcf2e'], window: ['窓', '#23466e'], line: ['ライン', '#ffffff'], flag: ['はた', '#ff4f5e'], grip: ['グリップ', '#2f7de0'] }, ['body p $main $window $line 0.1', 'tire p #22252e #dfe3ea - 0.5', 'light g #fff6c0 - - 0.1', 'hata p #dfe3ea $flag - 0.4']);
 putter('kaeru', 'かえるのおうさまパター', ['#f0ffd8', '#58b84a', 6], { main: ['からだ', '#62c94f'], belly: ['おなか', '#fff9d8'], crown: ['かんむり', '#ffcf3a'], grip: ['グリップ', '#3f9a3a'] }, ['body p $main $belly #2f6b2a 0.2', 'shiro p #ffffff - - 0.12', `eye p ${EYE}`, CH, 'kan m $crown - - 0.2']);
 putter('hon', 'まほうの本パター', ['#f4e6ff', '#6a3fb0', 5], { main: ['表紙', '#5a2f9e'], gold: ['金の線', '#ffcf5a'], ribbon: ['しおり', '#ff5f7a'], grip: ['グリップ', '#47237f'] }, ['hyoshi p $main $gold - 0.3', 'kami p #fff8e6 #d9cba8 - 0.7', 'shiori c $ribbon - - 0.6', 'megane m $gold - - 0.18']);
+more({ iron, wood, putter, EYE, CH }); // その 3（100 本）
 export const SPECIALS2 = out;

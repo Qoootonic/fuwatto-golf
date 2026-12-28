@@ -2,7 +2,7 @@
 //  CADDIES に 1 つ足せば、キャディが増える。kind: human（人） / beast（マスコットの動物。形は mascot.js）
 //  せりふのキー: [文, …]（複数あれば、その中からかわるがわる）。文を変えたら npm run bake:voice で録音し直す
 //  並びは KEYS のとおり。1 つの場面に 2 文以上あるときは「|」で区切る
-export const KEYS = 'hello range par3 par4 par5 down up tail head windR windL pond rough sand 1w 3w 5w 4i 5i 6i 7i 8i 9i pw aw sw puttS puttL puttR puttUp puttDown tap nice perfect touch right left on close fair water ob inSand tree lip short ace eagle birdie par bogey over holed win lose end'.split(' ');
+export const KEYS = 'hello range par3 par4 par5 down up tail head windR windL pond rough sand 1w 3w 5w 4u 5u 5i 6i 7i 8i 9i pw aw sw puttS puttL puttR puttUp puttDown tap nice perfect touch right left on close fair water ob inSand tree lip short ace eagle birdie par bogey over holed win lose end'.split(' ');
 const say = (t) => { const L = t.trim().split('\n').map((l) => l.trim().split('|')); if (L.length !== KEYS.length) throw new Error(`せりふの数が違います: ${L.length} / ${KEYS.length}（${L[0]}）`); return Object.fromEntries(KEYS.map((k, i) => [k, L[i]])); };
 export const CADDIES = [
   { id: 'koharu', name: 'こはる', kind: 'human', type: '明るくやさしい', note: 'となりで一緒に喜んでくれる', color: '#1d8f6a', lines: say(`
@@ -23,7 +23,8 @@ export const CADDIES = [
     ドライバーで思いきっていきましょう！
     スリーウッドがおすすめです。
     ファイブウッドがおすすめです。
-    4番アイアンがおすすめです。
+    4番ユーティリティがおすすめです。
+    5番ユーティリティがおすすめです。
     5番アイアンがおすすめです。
     6番アイアンがおすすめです。
     7番アイアンがおすすめです。
@@ -80,7 +81,8 @@ export const CADDIES = [
     ドライバーだ。気持ちよく振っていこう。
     スリーウッドがいいだろう。
     ファイブウッドがいいだろう。
-    4番アイアンがいいだろう。
+    4番ユーティリティがいいだろう。
+    5番ユーティリティがいいだろう。
     5番アイアンがいいだろう。
     6番アイアンがいいだろう。
     7番アイアンがいいだろう。
@@ -137,7 +139,8 @@ export const CADDIES = [
     ドライバーです！ どーんといきましょう！
     スリーウッド、どうぞ！
     ファイブウッド、どうぞ！
-    4番アイアン、どうぞ！
+    4番ユーティリティ、どうぞ！
+    5番ユーティリティ、どうぞ！
     5番アイアン、どうぞ！
     6番アイアン、どうぞ！
     7番アイアン、どうぞ！
@@ -194,7 +197,8 @@ export const CADDIES = [
     ドライバー。迷わず振って。
     スリーウッドが正解ね。
     ファイブウッドが正解ね。
-    4番アイアンが正解ね。
+    4番ユーティリティが正解ね。
+    5番ユーティリティが正解ね。
     5番アイアンが正解ね。
     6番アイアンが正解ね。
     7番アイアンが正解ね。
@@ -251,7 +255,8 @@ export const CADDIES = [
     ドライバーだよ！ 思いっきりいこう！
     スリーウッドがいいと思うな！
     ファイブウッドがいいと思うな！
-    4番アイアンがいいと思うな！
+    4番ユーティリティがいいと思うな！
+    5番ユーティリティがいいと思うな！
     5番アイアンがいいと思うな！
     6番アイアンがいいと思うな！
     7番アイアンがいいと思うな！
@@ -308,7 +313,8 @@ export const CADDIES = [
     ドライバーだよお。どかーんとねえ。
     スリーウッドがいいねえ。
     ファイブウッドがいいねえ。
-    4番アイアンがいいねえ。
+    4番ユーティリティがいいねえ。
+    5番ユーティリティがいいねえ。
     5番アイアンがいいねえ。
     6番アイアンがいいねえ。
     7番アイアンがいいねえ。
@@ -365,7 +371,8 @@ export const CADDIES = [
     ドライバーであります！ 全力であります！
     スリーウッドを、推薦するであります！
     ファイブウッドを、推薦するであります！
-    4番アイアンを、推薦するであります！
+    4番ユーティリティを、推薦するであります！
+    5番ユーティリティを、推薦するであります！
     5番アイアンを、推薦するであります！
     6番アイアンを、推薦するであります！
     7番アイアンを、推薦するであります！

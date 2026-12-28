@@ -32,12 +32,12 @@ export function gardenPower(T, from, s, pin, eff) {
 }
 // 距離だけで選ぶ（アシストあり・なし）
 export function clubByDistance(terrain, from, pin0) { const g = aimPoint(terrain, from, pin0), pin = dist(g, pin0) > 25 ? g : pin0; const s = terrain.surface(from.x, from.z), d = (dist(from, pin) + (terrain.height(pin.x, pin.z) - terrain.height(from.x, from.z)) * 1.1) / YD; if (s === S.GREEN) return 'pt'; // 打ち上げは遠く、打ち下ろしは近く見る
-  const L = CLUB_LIST.filter((c) => !c.putter && !c.special); if (s === S.TEE && d > 190) return '1w'; const ok = L.filter((c) => c.yd * lieOf(terrain, from, c) >= d * 0.97 && !(c.model === 'driver' && s === S.SAND)); return (ok.at(-1) || L.find((c) => (s === S.TEE || s === S.FAIR ? true : c.model !== 'driver')) || L[0]).id; }
+  const L = CLUB_LIST.filter((c) => !c.putter && !c.special); if (s === S.TEE && d > 205) return '1w'; const ok = L.filter((c) => c.yd * lieOf(terrain, from, c) >= d * 0.97 && !(c.model === 'driver' && s === S.SAND)); return (ok.at(-1) || L.find((c) => (s === S.TEE || s === S.FAIR ? true : c.model !== 'driver')) || L[0]).id; }
 // 遊ぶ人に持たせるクラブ。平らで風がないときに届く、いちばん短いもの。風や高低差は見ない（読んで持ちかえるのは遊ぶ人）
 // bag: 装備しているクラブ / reach: いまの場所からの飛距離（ヤード。画面に出る数字と同じ）
 export function clubReach(terrain, from, pin0, bag = CLUB_LIST.filter((c) => !c.special), reach = (c) => c.yd * lieOf(terrain, from, c)) {
   const s = terrain.surface(from.x, from.z); if (s === S.GREEN) return 'pt'; const g = aimPoint(terrain, from, pin0), d = dist(from, dist(g, pin0) > 25 ? g : pin0) / YD, wood = (c) => c.model === 'driver' || c.wood;
-  const all = bag.filter((c) => !c.putter), L = all.filter((c) => !wood(c) || s === S.TEE || s === S.FAIR || (s !== S.SAND && c.rough)), U = (L.length ? L : all).map((c) => [reach(c), c.id]).sort((a, b) => a[0] - b[0]); return (U.find(([r]) => r + 0.5 >= d) || U.at(-1))[1];
+  const all = bag.filter((c) => !c.putter), L = all.filter((c) => !wood(c) || s === S.TEE || s === S.FAIR || (s === S.SAND ? c.sand : c.rough)), U = (L.length ? L : all).map((c) => [reach(c), c.id]).sort((a, b) => a[0] - b[0]); return (U.find(([r]) => r + 0.5 >= d) || U.at(-1))[1];
 }
 // 初心者モードの強さの目安。goal がなければフルパワー。池や外に入るなら、手前に止まる強さまで下げる
 export function easyPower(terrain, wind, from, s, goal, eff) {

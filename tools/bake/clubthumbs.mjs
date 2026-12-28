@@ -8,6 +8,7 @@ const VIEW = { fuwa: [[-0.16, 0.3, 0.5], [-0.055, 0.055, 0.045], 0.74], kujira: 
 // 新しいクラブは、もとのクラブごとの向きで撮る。きれいに見えないものだけ、ここに書く
 import { SPECIALS } from '../../src/core/specials.js';
 const BASE = { driver: [[-0.2, 0.32, 0.5], [-0.06, 0.05, 0.04], 0.76], iron: [[-0.5, -0.1, 0.2], [-0.02, 0.041, 0.03], 0.55], putter: [[-0.5, 0.3, 0.2], [-0.04, 0.036, 0.038], 0.56] }, only = process.argv.slice(2);
+for (const id of ['kabocha', 'daruma', 'fukuro', 'momo']) VIEW[id] = [[-0.42, 0.24, 0.34], [-0.05, 0.05, 0.04], 0.72]; // うしろに顔があるもの
 for (const id in SPECIALS) VIEW[id] ??= BASE[SPECIALS[id].base]; if (only.length) for (const id in VIEW) if (!only.includes(id)) delete VIEW[id];
 const server = await createServer({ root: ROOT, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' }); await server.listen();
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await browser.newPage(); p.on('pageerror', (e) => console.log('✗', e.message));
