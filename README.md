@@ -375,12 +375,13 @@ tools/check/       自動の点検
 
 ```
 npm i -D playwright && npx playwright install chromium   # 初回だけ
-npm run check          # 下の 4 つを順に
+npm run check          # 下を順に
 npm run check:game     # 物理とコース、クラブとボール、14 本のバッグ
 npm run check:server   # 同期
 npm run check:studio   # 試着室の全ボタンが、8 種類の画面の大きさで押せるか。点検の「自動で直す」も試す
 npm run check:chara    # 2 人 × 全コーディネート × 4 クラブ、体型の両端、AI モデルの差し替えと骨入れ
 npm run check:acts     # 喜怒哀楽の全アクション（地面へのめり込み、クラブと体、動きの飛び）
+npm run check:camera   # パターゴルフで、打った球がいつも画面の中にいるか（ALL=1 で全ホール）
 ```
 
 キャラの合格の基準は、握りのずれ 2mm 以下、シャフトの貫通なし、腕と胴の重なり 15mm 以下、構えでのヘッドの高さのずれ 4mm 以下です。
