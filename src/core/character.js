@@ -3,7 +3,7 @@ import { Humanoid, mapBones } from './humanoid.js';
 import { REQUIRED } from './skeleton.js';
 import { Swinger } from './swing.js';
 import { smooth } from './math.js';
-import { ACTS, actsOf, cleanActs, relax } from './emotes.js';
+import { ACTS, GESTURES, sexOf, actsOf, cleanActs, relax } from './emotes.js';
 import { MoodFx } from './moodfx.js';
 import { Springs } from './springs.js';
 import { Face, FACE_RECT } from './face.js';
@@ -46,7 +46,9 @@ class Base {
   }
   grab() { const m = this.sw.mount(this.clubId, this.spec); this.club.position.copy(m.p); this.club.quaternion.copy(m.q); this.loose = false; }
   // 喜怒哀楽: kind = joy | anger | sad | fun, lv = 1〜3（大きいほど派手）, id を省くと、このキャラに決めた動き。長さ(秒)を返す
-  emote(kind, { lv = 1, delay = 0, id = this.acts[kind] } = {}) { this.calm(); const def = ACTS[kind][id]; this.act = { def, lv, t: -delay, len: typeof def.len === 'function' ? def.len(lv) : def.len }; return delay + this.act.len; }
+  emote(kind, { lv = 1, delay = 0, id = this.acts[kind] } = {}) { this.calm(); const def = kind === 'gesture' ? GESTURES[sexOf(this.gender)][id] : ACTS[kind][id]; this.act = { def, lv, t: -delay, len: typeof def.len === 'function' ? def.len(lv) : def.len }; return delay + this.act.len; }
+  // しぐさを 1 つ、くじ引きで
+  gesture() { const L = Object.keys(GESTURES[sexOf(this.gender)]).filter((k) => k !== this.lastG); this.lastG = L[(Math.random() * L.length) | 0]; return this.emote('gesture', { id: this.lastG }); }
   calm() { this.act = null; this.fx?.stop(); if (this.loose) this.grab(); }
 }
 

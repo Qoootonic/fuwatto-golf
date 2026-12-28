@@ -12,12 +12,12 @@ const p = await browser.newPage({ viewport: { width: 240, height: 300 } }); p.on
 await p.goto(server.resolvedUrls.local[0] + '#studio'); await p.waitForSelector('#load.off', { state: 'attached', timeout: 90000 }); await p.evaluate(() => app.renderer.setAnimationLoop(null));
 if (job.who === 2) { await p.setInputFiles('#glb', EXT); await p.waitForFunction(() => app.chars[2], null, { timeout: 30000 }); }
 return p.evaluate(async ({ who, club, shot, only }) => {
-  const { ACTS } = await import('/src/core/emotes.js'), out = [];
+  const { ACTS, GESTURES, canAct, sexOf } = await import('/src/core/emotes.js'), out = [];
   const cam = app.cam.clone(); cam.clearViewOffset(); cam.fov = 30; cam.aspect = 0.8; cam.position.set(1.1, 1.5, 5); cam.lookAt(0, 0.92, 0); cam.updateProjectionMatrix();
   { const c = app.chars[who];
     app.chars.forEach((q) => (q.root.visible = q === c)); c.root.position.set(0, 0, 0); c.mode = 'idle'; const v = c.root.position.clone(), prev = {};
-    for (const kind in ACTS) for (const id in ACTS[kind]) {
-      if (only && !only.split(',').includes(id)) continue; c.setClub(club, {}); c.calm(); c.warp = true; c.update(0); c.emote(kind, { id, lv: 3 }); const len = c.act.len, r = { who: c.name, club, name: ACTS[kind][id].name, id, len, floor: 0, body: 9, jump: 0, nan: false }, N = 12; let cv, g; if (shot) { cv = document.createElement('canvas'); cv.width = 200 * N; cv.height = 250; g = cv.getContext('2d'); }
+    for (const [kind, id, def] of [...Object.keys(ACTS).flatMap((k) => Object.keys(ACTS[k]).filter((i) => canAct(k, i, c.gender)).map((i) => [k, i, ACTS[k][i]])), ...Object.entries(GESTURES[sexOf(c.gender)]).map(([i, d]) => ['gesture', i, d])]) {
+      if (only && !only.split(',').includes(id)) continue; c.setClub(club, {}); c.calm(); c.warp = true; c.update(0); c.emote(kind, { id, lv: 3 }); const len = c.act.len, r = { who: c.name, club, name: def.name, id, len, floor: 0, body: 9, jump: 0, nan: false }, N = 12; let cv, g; if (shot) { cv = document.createElement('canvas'); cv.width = 200 * N; cv.height = 250; g = cv.getContext('2d'); }
       let k = 0, first = true; const at = (o, l) => o.localToWorld(v.clone().set(0, l, 0)), L = () => c.sw.setup(club, c.spec).spec.L; const dt = 1 / 30, M = Math.round(len / dt);
       for (let i = 0; i <= M + 6; i++) {
         c.update(dt); c.root.updateMatrixWorld(true); const W = (b) => c.h.p[b].clone().applyMatrix4(c.h.root.matrixWorld), pts = {};

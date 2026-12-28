@@ -6,7 +6,7 @@ import { PATTERNS, TWO } from '../core/materials.js';
 import { CLUBS } from '../core/clubspec.js';
 import { SPECIALS } from '../core/specials.js';
 import { SHAPE, DEFAULT_SHAPE } from '../core/shape.js';
-import { ACTS, KINDS, NATURES } from '../core/emotes.js';
+import { ACTS, KINDS, NATURES, canAct, sexOf } from '../core/emotes.js';
 import { NG, good } from '../core/check.js';
 import { save } from '../core/save.js';
 import { FACES, PARTS, MARKS, LIPS, SHADOWS, faceParams } from '../core/looks.js';
@@ -94,8 +94,8 @@ export function makeUI(app) {
   }
   function act() { // 喜怒哀楽
     const c = active(), A = c.acts, same = (n) => Object.keys(KINDS).every((k) => n[k] === A[k]), all = Object.keys(KINDS);
-    return [...pick(), el('p', { className: 'note' }, '押すと、その場で動いて見せます。保存すると、ゲームでもこの動きをします。'), el('h2', {}, '性格（4つまとめて選ぶ）'), el('div', { className: 'scroll' }, ...Object.entries(NATURES).map(([n, o]) => chip(n, same(o), () => { app.setAct(c, o); app.show(...all); draw(); }))),
-      ...Object.entries(KINDS).flatMap(([k, [ch, l, when]]) => [el('h2', { className: 'kind ' + k }, el('i', {}, ch), l, el('small', {}, when)), el('div', { className: 'scroll' }, ...Object.entries(ACTS[k]).map(([id, a]) => chip(a.name, A[k] === id, () => { if (A[k] !== id) app.setAct(c, { [k]: id }); app.show(k); draw(); })))]),
+    return [...pick(), el('p', { className: 'note' }, '押すと、その場で動いて見せます。保存すると、ゲームでもこの動きをします。'), el('h2', {}, '性格（4つまとめて選ぶ）'), el('div', { className: 'scroll' }, ...Object.entries(NATURES[sexOf(c.gender)]).map(([n, o]) => chip(n, same(o), () => { app.setAct(c, o); app.show(...all); draw(); }))),
+      ...Object.entries(KINDS).flatMap(([k, [ch, l, when]]) => [el('h2', { className: 'kind ' + k }, el('i', {}, ch), l, el('small', {}, when)), el('div', { className: 'scroll' }, ...Object.entries(ACTS[k]).filter(([id]) => canAct(k, id, c.gender)).map(([id, a]) => chip(a.name, A[k] === id, () => { if (A[k] !== id) app.setAct(c, { [k]: id }); app.show(k); draw(); })))]),
       el('div', { className: 'row', style: 'margin-top:8px' }, chip('4つ続けて見る', false, () => app.show(...all), 'go')), ...voice(c)];
   }
   function voice(c) { // 声。押すと、あいさつを話す

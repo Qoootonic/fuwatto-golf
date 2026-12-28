@@ -3,8 +3,7 @@
 //  launch : 打ち出しの角度（度） / spin : 逆回転の強さ（大きいほど止まる）
 //  model  : 見た目と振り方（driver / iron / putter / fuwa … core/clubspec.js） / colors : 色
 //  drag   : 空気抵抗の倍率（省略 1）。yd が 1000 を超えるようなネタクラブは 0.1 くらいにする
-//  special: 名前つきの特別なクラブ。専用の形（model … core/specials.js）と説明を持ち、price（コイン）でお店に並ぶ。買うとバッグに入る
-//    自動では選ばれない（パターだけは、バッグに入れるとふつうのパターの代わりになる）
+//  special: 名前つきの特別なクラブ。専用の形（model … core/specials.js）と説明を持ち、price（コイン）でお店に並ぶ。買ったら、バッグ（14 本まで。bag.js）に装備して使う
 //    wood: ウッドの仲間 / width: ナイスの幅の倍率 / miss: ずれたときの曲がりの倍率 / rough: ラフでの負けにくさ / sand: 砂で出る飛距離の割合
 //    物理に効くくせ（wind cut skip hop run cup guide coin）と、あとから足した 43 本は clubs2.js
 //    sound: 打ったときに重なる音（audio.js） / fx: ナイスショットの線と火花の色
@@ -35,6 +34,6 @@ export const CLUB_LIST = [
 ];
 // お店とバッグの仲間分け
 export const typeOf = (c) => c.type || (c.putter ? 'p' : c.wood || ['driver', 'fuwa'].includes(c.model) ? 'w' : c.yd > 105 ? 'i' : 'g');
-export const TYPES = { w: 'ウッド', i: 'アイアン', g: 'ウェッジ', p: 'パター' }, BAG_MAX = 8; // バッグに入る特別なクラブの数
+export const TYPES = { w: 'ウッド', i: 'アイアン', g: 'ウェッジ', p: 'パター' };
 export const CLUB = Object.fromEntries(CLUB_LIST.map((c) => [c.id, c]));
 export const PUTT_RANGES = [5, 10, 20, 35, 60]; // パターの目盛り（ヤード）。距離に合うものを自動で選ぶ
