@@ -31,7 +31,7 @@ const vec = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => Number.i
 export const cleanJoints = (j) => { if (!j || typeof j !== 'object') return null; const o = {}; for (const s of ['L', 'R']) { for (const k of JN) { const v = j[s]?.[k]; if (!vec(v)) return null; (o[s] ??= {})[k] = v; } if (vec(j[s].tail)) o[s].tail = j[s].tail; } return o; };
 const entry = (id, e) => {
   if (!e || !/^[\w-]{1,40}$/.test(id)) return null;
-  if (e.kind === 'model') return { id, kind: 'model', name: nm(e.name, 'AIキャラ'), thumb: pic(e.thumb), gender: e.gender === 'male' ? 'male' : 'female', acts: cleanActs(e.acts, e.gender), fit: cleanFit(e.fit), voice: cleanVoice(e.voice), height: num(e.height, 1.2, 2.1, 1.65), yaw: num(e.yaw, -360, 360, 0), pitch: num(e.pitch, -360, 360, 0), body: ['stand', 'four'].includes(e.body) ? e.body : 'human', joints: cleanJoints(e.joints), t: e.t || 0 };
+  if (e.kind === 'model') return { id, kind: 'model', name: nm(e.name, 'AIキャラ'), thumb: pic(e.thumb), gender: e.gender === 'male' ? 'male' : 'female', acts: cleanActs(e.acts, e.gender), fit: cleanFit(e.fit), voice: cleanVoice(e.voice), height: num(e.height, 1.2, 2.1, 1.65), yaw: num(e.yaw, -360, 360, 0), pitch: num(e.pitch, -360, 360, 0), body: ['stand', 'four'].includes(e.body) ? e.body : 'human', joints: cleanJoints(e.joints), asym: !!e.asym, t: e.t || 0 };
   const d = clean(e); return d && { ...d, id, kind: 'studio', name: nm(e.name, CHARACTERS[d.base].name), thumb: pic(e.thumb), t: e.t || 0 };
 };
 // はじめから居る 3 人

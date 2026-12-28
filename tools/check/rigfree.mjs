@@ -1,0 +1,25 @@
+// npm run check:rig … 左右ちがう形（片手を上げた・腰に手を当てた・歩く途中）のモデルに骨を入れ、推測のずれ・立ち姿のまっすぐさ・持ち方・保存を調べる
+import { createServer } from 'vite';
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import { makePosed } from './external.mjs';
+const ROOT = new URL('../../', import.meta.url).pathname, C = ROOT + 'node_modules/.cache/'; mkdirSync(C, { recursive: true });
+let chromium; try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { console.error('playwright が必要です: npm i -D playwright && npx playwright install chromium'); process.exit(2); }
+const server = await createServer({ root: ROOT, server: { port: 0, host: '127.0.0.1', hmr: false }, logLevel: 'error' }); await server.listen(); const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); let bad = 0; const ok = (v, t) => { if (!v) bad++; console.log((v ? '✓ ' : '✗ ') + t); };
+const W = { skirt: { list: ['top_polo', 'bottom_skirt', 'shoes_sporty', 'hair_pony', 'hairf_full'] }, man: { g: 'male', list: ['top_polo', 'bottom_pants', 'shoes_sporty', 'hair_short'] } };
+const jobs = [['左手を上げる', 'wave'], ['右手を腰に・左足を外へ', 'hand'], ['歩く途中', 'step'], ['手が腰にさわっている', 'hip'], ['左手を上げる（スカート）', 'wave', W.skirt], ['右手を腰に（男性）', 'hand', W.man], ['まっすぐ立つ', 'plain']].map((j, i) => [...j, i]);
+await Promise.all([0, 1, 2].map(async () => {
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 } }); p.on('pageerror', (e) => ok(false, 'エラー ' + e.message)); await p.goto(server.resolvedUrls.local[0] + '#studio'); await p.waitForSelector('#load.off', { state: 'attached', timeout: 60000 });
+  for (let j; (j = jobs.shift()); ) { const [name, pose, opt, i] = j.length === 4 ? j : [j[0], j[1], undefined, j[2]], f = `${C}posed-${i}.glb`, truth = await makePosed(f, pose, opt); await p.evaluate(() => { app.extMsg = ''; document.querySelectorAll('#tabs button')[0].click(); }); await p.setInputFiles('#glb', f); await p.waitForFunction(() => app.rig, null, { timeout: 30000 });
+    const g = await p.evaluate((t) => { const { m, joints: J, free } = app.rig, v = app.rig.m.list[0].o.position.clone(), e = {}; for (const [s, S] of [['L', 'left'], ['R', 'right']]) for (const [k, b] of [['shoulder', 'UpperArm'], ['elbow', 'LowerArm'], ['wrist', 'Hand'], ['hip', 'UpperLeg'], ['knee', 'LowerLeg'], ['ankle', 'Foot']]) { m.toModel(v.fromArray(t[S + b])); e[s + k] = Math.hypot(v.x - J[s][k][0], v.y - J[s][k][1], v.z - J[s][k][2]) / m.H; } const w = Object.entries(e).sort((a, b) => b[1] - a[1])[0]; return { free, w }; }, truth);
+    ok(g.free === (pose !== 'plain'), `${name}: 「${g.free ? '左右ちがう形' : '左右対称'}」を選んでいる`); ok(g.w[1] < 0.06, `${name}: 関節の推測のずれ 最大 ${(g.w[1] * 100).toFixed(1)}%（${g.w[0]}）`);
+    if (pose === 'plain') { await p.evaluate(() => app.rig.end(null)); await p.waitForFunction(() => !app.rig); continue; }
+    if (pose === 'hand' && !opt) { // 真ん中の目印が横へ動き、片側だけが動く
+      const b = await p.evaluate(() => JSON.stringify(app.rig.joints)); for (const n of ['首', '左ひじ']) { await p.focus(`#rig [aria-label^="${n}"]`); await p.keyboard.press('ArrowRight'); } const [a, c] = [JSON.parse(b), await p.evaluate(() => app.rig.joints)]; ok(c.L.neck[0] > a.L.neck[0] && c.L.elbow[0] > a.L.elbow[0] && c.R.elbow[0] === a.R.elbow[0], '目印は左右べつべつに、真ん中も横へ動く');
+      const q = await p.evaluate(() => { app.rig.setFree(false); const s = !app.rig.free && app.rig.joints.L.neck[0] === 0; app.rig.setFree(true); return s && app.rig.joints.L.neck[0]; }); ok(q === c.L.neck[0], '左右対称と行き来しても、合わせた位置が残る'); }
+    await p.evaluate(() => { app.extMsg = ''; [...document.querySelectorAll('#rig button')].find((b) => /この位置で/.test(b.textContent)).click(); }); await p.waitForFunction(() => app.extMsg, null, { timeout: 30000 });
+    const z = await p.evaluate(async () => { const { checkSync } = await import('/src/core/check.js'), { makeCharacter } = await import('/src/core/roster.js'); const c = app.active, r = c.h.restPos, H = c.h.m.height; const rs = ['driver', 'iron', 'putter'].map((id) => checkSync(c, id, 16)); c.saveName = 'ちがう形'; await app.saveChar(c, true); const e = app.roster.list.find((q) => q.name === 'ちがう形'), d = e && (await makeCharacter(e, app.heads)); if (e) app.roster.remove?.(e.id);
+      const gap = Math.max(...['UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot'].map((b) => Math.hypot(r['left' + b].x + r['right' + b].x, r['left' + b].y - r['right' + b].y, r['left' + b].z - r['right' + b].z))); return { rs, gap: gap / H, H, lean: Math.abs(r.neck.x - r.hips.x) / H, saved: !!d && !!d.opt?.asym && Math.abs(d.h.restPos.leftHand.y - r.leftHand.y) < 1e-3 }; });
+    ok(z.gap < 0.01 && z.lean < 0.01, `${name}: 左右のそろった立ち姿に直る（ちがい ${(z.gap * 100).toFixed(2)}%）`); for (const r of z.rs) ok(r.grip < 0.002 && r.pull < 0.008 && Math.abs(r.headY) < 0.004, `${name} ${r.club}: 握り${(r.grip * 1000).toFixed(1)}mm 引き寄せ${(r.pull * 1000).toFixed(0)}mm ヘッド${(r.headY * 1000).toFixed(0)}mm 腕${(r.arm.depth * 1000).toFixed(0)}mm`); ok(z.saved, `${name}: 保存して開き直しても同じ形`); }
+}));
+await browser.close(); await server.close(); console.log(bad ? `問題 ${bad} 件` : 'すべて合格'); process.exit(bad ? 1 : 0);
