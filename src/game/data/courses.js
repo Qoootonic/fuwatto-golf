@@ -7,6 +7,7 @@
 import { PUTTS } from './putts.js';
 import { ROUTES1 } from './routes1.js';
 import { ROUTES2 } from './routes2.js';
+import { ROUTES3 } from './routes3.js';
 import { builder } from './maker.js';
 import { dressGreens } from './greens.js';
 import { THEMES } from './themes.js';
@@ -49,7 +50,7 @@ export const COURSES = [{
     trees: 430,
   },
   ...HILLS],
-}, ...[...ROUTES1, ...ROUTES2].map((m) => make(...m))].sort((a, b) => a.level - b.level);
+}, ...[...ROUTES1, ...ROUTES2, ...ROUTES3].map((m) => make(...m))].sort((a, b) => a.level - b.level);
 for (const h of COURSES.find((c) => c.id === 'yama').holes) h.theme = 'mountain';
 for (const c of COURSES) dressGreens(c.id, c.holes); // グリーンの形とうねり
 export const courseOf = (id) => COURSES.find((c) => c.id === id) || PUTTS.find((c) => c.id === id) || COURSES[0];

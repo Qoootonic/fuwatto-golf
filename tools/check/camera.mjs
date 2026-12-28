@@ -1,7 +1,7 @@
-// npm run check:camera … パターゴルフで、打った球がいつも画面の中にいるか（各コース 3 ホール、スマホとパソコンの大きさ。強すぎる球も打つ）。ALL=1 で全ホール
+// npm run check:camera … パターゴルフで、打った球がいつも画面の中にいるか（各コース 3 ホール、スマホとパソコンの大きさ。強すぎる球も打つ）。ALL=1 で全ホール、COURSE=pt_ice,pt_lab … そのコースだけ
 import { createServer } from 'vite'; import { createRequire } from 'node:module'; import { PUTTS } from '../../src/game/data/putts.js';
 const { chromium } = createRequire(import.meta.url)('playwright'), ROOT = new URL('../../', import.meta.url).pathname; const server = await createServer({ root: ROOT, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' }); await server.listen();
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); let bad = 0, N = 0; const list = PUTTS.flatMap((c, i) => c.holes.filter((h) => process.env.ALL || h.no % 6 === (i % 6)).map((h) => [c.id, h.no, `${c.name} ${h.no}番`]));
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); let bad = 0, N = 0; const only = process.env.COURSE?.split(','), list = PUTTS.flatMap((c, i) => only && !only.includes(c.id) ? [] : c.holes.filter((h) => process.env.ALL || h.no % 6 === (i % 6)).map((h) => [c.id, h.no, `${c.name} ${h.no}番`]));
 const run = async (w, h, L) => {
   const p = await (await browser.newContext({ viewport: { width: w, height: h } })).newPage(); p.on('pageerror', (e) => { bad++; console.log('✗ エラー', e.message); }); await p.goto(server.resolvedUrls.local[0]); await p.waitForSelector('#load.off', { state: 'attached', timeout: 90000 });
   for (const [c, n, name] of L) {

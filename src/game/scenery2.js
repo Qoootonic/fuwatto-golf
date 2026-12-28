@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { std } from './flora.js';
 import { rng } from './terrain.js';
 import { one, sign } from './homeset.js';
+import { SET3, GLOW3, land3 } from './scenery3.js';
 import { P2, sph, cone, lathe, rod, ring, stripes, box, cyl, tint } from './props.js';
 const POP = ['#ff5f8f', '#ffd23c', '#4cb4ff', '#6fd36a', '#ff9a3a', '#b48cff'], pick = (R, L) => L[(R() * L.length) | 0], at = (L, x, y, z, a = 0, k = 1) => { for (const g of L) g.scale(k, k, k).rotateY(a).translate(x, y, z); return L; };
 // ── 遊園地 ──
@@ -38,9 +39,9 @@ const pinwheel = (R) => { const L = [cyl(0.05, 0.045, 2.6, 0, 0, 0, '#ffffff', 8
 const cloudlet = (R) => Array.from({ length: 6 }, (_, i) => sph(0.55 + R() * 0.35, (i - 2.5) * 0.55, 0.3 + (i % 2) * 0.28, (R() - 0.5) * 0.7, i % 3 ? '#ffffff' : '#f0f6ff', 1, 0.8, 1, 12));
 const crystal = (R) => { const c = pick(R, ['#8fe0ff', '#c9a8ff', '#ffb8dc']); return Array.from({ length: 5 }, (_, i) => { const h = 0.7 + R() * 1.3; return tint(new THREE.CylinderGeometry(0, 0.2, h * 0.35, 6).translate(0, h * 1.17, 0), '#ffffff').rotateZ(0.0) && [tint(new THREE.CylinderGeometry(0.2, 0.16, h, 6).translate(0, h / 2, 0), c), tint(new THREE.ConeGeometry(0.2, h * 0.35, 6).translate(0, h * 1.17, 0), '#ffffff')].map((g) => g.rotateZ((R() - 0.5) * 0.7).rotateX((R() - 0.5) * 0.7).translate(Math.cos(i * 1.3) * 0.35 * (i ? 1 : 0), 0, Math.sin(i * 1.3) * 0.35 * (i ? 1 : 0))); }).flat(); };
 export const SET2 = {
-  fair: [[starlamp, 6.5, 18, 1], [stall, 11, 9], [bunch, 8, 9]], giant: [[ladybug, 7, 5], [acorn, 8, 10], [snail, 9, 4], [grassblade, 9, 26]], city: [[lamp, 6.5, 18, 1], [bench2, 9, 7], [planter, 8, 10]], deep: [[anemone, 6.5, 16, 1], [shell, 7, 16], [starfish, 6, 18], [chest, 9, 3]], jungle: [[bigleaf, 7, 26], [redflower, 8, 8], [liana, 13, 4]], ruins: [[column, 8, 16, 1], [face, 11, 4], [gate, 13, 2], [brazier, 7, 10]], skyisle: [[pinwheel, 6.5, 16, 1], [cloudlet, 9, 14], [crystal, 9, 12]],
+  fair: [[starlamp, 6.5, 18, 1], [stall, 11, 9], [bunch, 8, 9]], giant: [[ladybug, 7, 5], [acorn, 8, 10], [snail, 9, 4], [grassblade, 9, 26]], city: [[lamp, 6.5, 18, 1], [bench2, 9, 7], [planter, 8, 10]], deep: [[anemone, 6.5, 16, 1], [shell, 7, 16], [starfish, 6, 18], [chest, 9, 3]], jungle: [[bigleaf, 7, 26], [redflower, 8, 8], [liana, 13, 4]], ruins: [[column, 8, 16, 1], [face, 11, 4], [gate, 13, 2], [brazier, 7, 10]], skyisle: [[pinwheel, 6.5, 16, 1], [cloudlet, 9, 14], [crystal, 9, 12]], ...SET3,
 };
-export const GLOW = [];
+export const GLOW = [...GLOW3];
 // ── 大きな物 ──
 let glassTex; const facade = () => { if (glassTex) return glassTex; const c = document.createElement('canvas'), R = rng(12); c.width = c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#f4f2ee'; g.fillRect(0, 0, 512, 512); for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { const x = i * 64 + 9, y = j * 64 + 11, q = g.createLinearGradient(x, y, x + 46, y + 42), l = R(); q.addColorStop(0, l > 0.86 ? '#ffeebb' : `hsl(205,45%,${38 + l * 22}%)`); q.addColorStop(1, l > 0.86 ? '#ffd98a' : `hsl(200,55%,${62 + l * 20}%)`); g.fillStyle = q; g.fillRect(x, y, 46, 42); g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.moveTo(x + 8, y + 42); g.lineTo(x + 24, y); g.lineTo(x + 32, y); g.lineTo(x + 16, y + 42); g.fill(); g.fillStyle = 'rgba(70,75,85,.55)'; g.fillRect(x + 22, y, 2, 42); g.fillRect(x - 9, y + 50, 64, 3); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return (glassTex = t); };
 function buildings(scene, L) { // L: [x, y, z, 幅, 奥行き, 高さ, 色] 窓の並んだビルを 1 つにまとめる
@@ -101,5 +102,6 @@ export function landmarks(theme, scene, T, at0) {
     add([box(3.6, 1.6, 3.6, 0, 0.8, 0, ST[1], 0.1), tint(new THREE.CylinderGeometry(0.95, 1.7, 20, 4).rotateY(Math.PI / 4).translate(0, 11.5, 0), ST[0]), tint(new THREE.ConeGeometry(0.95, 2.4, 4).rotateY(Math.PI / 4).translate(0, 22.6, 0), '#ffd23c'), ...[5, 9, 13].flatMap((y) => [box(0.1, 1.4, 0.8, -1.35 + (y - 5) * 0.035, y, 0, '#a08c64'), ring(0.4, 0.09, 0, 0, 0, '#a08c64', 16).rotateY(Math.PI / 2).translate(-1.28 + (y - 5) * 0.035, y + 1.8, 0)])], back - 8, G.z - 24 * sd, 0.1);
     { const [x, z] = by(0.75, -86 * sd), [px, pz] = T.on(T.path.near(x, z).S); add(face(), x, z, Math.atan2(px - x, pz - z), 6); }
   }
+  land3(theme, { scene, T, R, G, X1, ground, add, by, back, sd, SG, A, flock, merged, fall, uT, at0 });
   return A;
 }

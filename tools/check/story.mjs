@@ -8,7 +8,7 @@ import { CLUB } from '../../src/game/data/clubs.js';
 import * as catalog from '../../src/core/catalog.js';
 import { PARTS, MARKS } from '../../src/core/looks.js';
 let bad = 0; const ok = (c, t) => { if (!c) { bad++; console.log('✗ ' + t); } };
-ok(CHAPTERS.length === COURSES.length && new Set(CHAPTERS.map((c) => c.course)).size === COURSES.length, 'コースごとに 1 章'); const gifts = new Set();
+ok(CHAPTERS.length === 15 && new Set(CHAPTERS.map((c) => c.course)).size === 15 && CHAPTERS.every((c) => COURSES.some((q) => q.id === c.course)), '15 章・コースはかぶらない（あとから足した 5 コースには章がない）'); const gifts = new Set();
 CHAPTERS.forEach((C, i) => { const n = `第${i + 1}章`, K = COURSES.find((c) => c.id === C.course), b = bossOf(C.boss), g = CLUB[C.gift]; ok(K, n + ' コース'); ok(b, n + ' ぬし'); ok(g?.special && !gifts.has(C.gift), n + ' ごほうび'); gifts.add(C.gift); ok(existsSync(`public/thumbs/${C.boss}.webp`), n + ' ぬしの絵'); ok(C.stages.length === 4 && C.stages[3].k === 'match' && C.stages[3].win, n + ' 場面は 4 つ、最後は勝負');
   for (const G of C.stages) { const k = G.course ? PUTTS.find((c) => c.id === G.course) : K, t = `${n}「${G.name}」`; ok(k, t + ' コース'); ok(!!G.course === (G.k === 'putt'), t + ' 種類'); if (['par', 'putt', 'match'].includes(G.k)) ok(G.holes?.length && G.holes.every((h) => k.holes.some((x) => x.no === h)), t + ' ホール'); else ok(['near', 'drive', 'target'].includes(G.k), t + ' ミニゲーム'); ok(G.k === 'match' ? G.holes.length % 2 : Number.isFinite(G.goal), t + ' 目標'); ok(G.say?.length && G.say.every(([w, x]) => (w === 'cad' || w === 'boss') && x.length <= 60), t + ' 会話'); } });
 // ぬしのせりふに、ぜんぶ録音があるか
