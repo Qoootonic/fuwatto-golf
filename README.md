@@ -589,7 +589,7 @@ tools/bake/        体・服・髪・クラブの形を作るコード（npm run
 tools/check/       自動の点検
 ```
 
-- **クラブを増やす** … `src/game/data/clubs.js`（特別なクラブは `clubs2.js`・`clubs3.js`）に 1 行足します。特別なクラブには、もとになる番手（`1w`・`4u`・`7i` など）を書きます。止まるまでの距離（`yd`、ヤード）を書けば初速は自動で決まります。1500 ヤードのようなクラブは `drag` を小さくします。名前つきの特別なクラブは `special: true` と `price`・専用の `model` を付けます。形は `tools/bake/specials.mjs`（`specials2`・`specials3`）、色と部品は `src/core/specials.js`（同じく `2`・`3`）に作り、`npm run bake` のあと `npm run bake:thumbs`（お店の絵）を実行します。
+- **クラブを増やす** … `src/game/data/clubs.js`（特別なクラブは `clubs2.js`・`clubs3.js`）に 1 行足します。特別なクラブには、もとになる番手（`1w`・`4u`・`7i` など）を書きます。止まるまでの距離（`yd`、ヤード）を書けば初速は自動で決まります。1500 ヤードのようなクラブは `drag` を小さくします。名前つきの特別なクラブは `special: true` と `price`・専用の `model` を付けます。形は `tools/bake/specials.mjs`（`specials2`・`specials3`）、色と部品は `src/core/specials.js`（同じく `2`・`3`）に作り、`npm run bake` のあと `npm run bake:thumbs`（お店の絵）を実行します。お店の絵は、公開用に組み立てるとき（`npm run build`）に `thumbs/clubs.json` へ 1 つにまとまります。
 - **画面の細かさ** … `src/game/app.js` の `this.pr` です。端末の表示（最大 2 倍）から始め、なめらかに動いていれば 2.5 倍まで少しずつ上げ、重くなったらすぐ戻します。
 - **芝や木の見た目** … 芝の色は `src/game/flora.js` の `TURF`、砂・岩・水は `src/game/world.js` です。芝の模様と葉の絵は起動時に描くので、画像ファイルはありません。葉を 1 枚ずつ立てるのはボールのまわりだけで、動きが重い端末では自動で減らします。
 - **コースや大会を足す** … `courses.js` の `COURSES`、`tours.js` の `TOURS` に足します。書き方は各ファイルの上にあります。写真は `npm run bake:courses`、点検は `npm run check:game`。
