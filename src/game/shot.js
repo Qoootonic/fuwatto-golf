@@ -42,7 +42,7 @@ export function clubReach(terrain, from, pin0, bag = CLUB_LIST.filter((c) => !c.
 // 初心者モードの強さの目安。goal がなければフルパワー。池や外に入るなら、手前に止まる強さまで下げる
 export function easyPower(terrain, wind, from, s, goal, eff) {
   const p = goal ? powerFor(terrain, wind, from, s, goal, eff) : 1, sim = new Sim(terrain, { wind }), bad = (q) => [S.WATER, S.OB].includes(sim.run(shoot(terrain, from, { ...s, power: q }, eff)).end); if (!bad(p)) return p;
-  for (const k of [0.92, 0.84, 0.76, 0.68, 0.6]) if (!bad(p * k)) return p * k; return p;
+  for (const k of [0.92, 0.84, 0.76, 0.68, 0.6, 0.5, 0.4]) if (!bad(p * k)) return p * k; return p;
 }
 // 最初に向く所。1 打で届かない・まっすぐだと林に入るホールでは、コースの中心線の上を狙う
 // 旗が池やがけに近いときは、グリーンのまん中よりを狙う
@@ -50,7 +50,7 @@ function safe(T, pin) { const G = T.hole.green; if (!T.hole.water.length || T.ho
 // from から q へまっすぐ打つとき、道の両わきの林に入らずに通れるか（tol: フェアウェイの端から何 m まで許すか）
 function open1(T, from, q, tol) { const d = dist(from, q), n = Math.ceil(d / 7); for (let i = 2; i < n; i++) { const t = i / n, p = T.path.near(from.x + (q.x - from.x) * t, from.z + (q.z - from.z) * t); if (p.S > 0 && Math.abs(p.D) > Math.max(T.wd(p.S), 7) + tol) return false; } return true; }
 export function aimPoint(terrain, from, pin, reach = 200) {
-  if (terrain.putt) return terrain.guide(from); const T = terrain, d = dist(from, pin), s = T.surface(from.x, from.z); if (s === S.GREEN) return pin; if (s === S.TEE && reach === 200) reach = 224; /* ティーからは、ドライバーで届く先まで見る */ if (d < reach * YD * 1.1 && (d < 95 || T.hole.par === 3 || open1(T, from, pin, 11))) return safe(T, pin);
+  if (terrain.putt) return terrain.guide(from); const T = terrain, d = dist(from, pin), s = T.surface(from.x, from.z); if (s === S.GREEN) return pin; if (s === S.TEE && reach === 200) reach = 224; /* ティーからは、ドライバーで届く先まで見る */ else if (reach === 200 && s !== S.FAIR) reach = 160 * GROUND[s].lie; /* 砂やラフからは、ウッドを使わない。5番アイアンで届く先を狙う */ if (d < reach * YD * 1.1 && (d < 95 || T.hole.par === 3 || open1(T, from, pin, 11))) return safe(T, pin);
   // 道の上で、まっすぐ見通せて、球が止まれる、いちばん先
   const r = Math.min(reach * YD * 1.06, Math.max(60, d > reach * YD * 1.1 ? d - 45 : 999)), s0 = T.path.near(from.x, from.z).S, off = Math.abs(T.path.D); let best = null, bv = -1e9; for (let u = Math.max(s0 + 30, 60); u < T.SG - 12; u += 4) { const [x, z] = T.on(u), q = { x, z }, l = dist(from, q); if (l > r) { if (u > s0 + r * 1.6) break; continue; } if (l < 45 || T.wd(u) < 5) continue; if (!open1(T, from, q, Math.max(6, Math.min(16, off)))) continue;
     const w = T.sdWater(x, z)[0], e = 14 / l, over = T.sdFair(x + (x - from.x) * e, z + (z - from.z) * e), sand = T.sdBunk(x, z), tree = (T.hole.keys || []).some((k) => { const t = ((k[0] - from.x) * (x - from.x) + (k[1] - from.z) * (z - from.z)) / (l * l); return t > 0.3 && t < 1.02 && Math.abs((k[0] - from.x) * (z - from.z) - (k[1] - from.z) * (x - from.x)) / l < 3.5; }); const v = u - (w < 20 ? (20 - w) * 7 : 0) - (sand < 5 ? (5 - sand) * 5 : 0) - Math.max(0, over + 3) * 2.2 - (tree ? 18 : 0); if (v > bv) { bv = v; best = q; } }
@@ -62,6 +62,9 @@ export function dropAt(T, from, d) { const dx = from.x - d.x, dz = from.z - d.z,
 export function cpuShot(terrain, wind, from, pin, skill, rnd) {
   const g = () => (rnd() + rnd() + rnd()) / 1.5 - 1, d = dist(from, pin), green = terrain.surface(from.x, from.z) === S.GREEN, goal = aimPoint(terrain, from, pin), s = { club: green ? 'pt' : clubByDistance(terrain, from, pin), dir: Math.atan2(goal.z - from.z, goal.x - from.x), err: 0, range: puttRange(d, green ? terrain.height(pin.x, pin.z) - from.y : 0) };
   const w = wind.map((v) => v * skill.wind); s.power = powerFor(terrain, w, from, s, goal); s.dir += windFix(terrain, w, null, from, s); const sim = new Sim(terrain, { wind, pin: [pin.x, pin.z] });
-  if (!green) for (const k of [0.9, 0.8, 0.7]) { const e = sim.run(shoot(terrain, from, s)).end; if (e !== S.WATER && e !== S.OB) break; s.power *= k; }
+  const wet = (r) => r.end === S.WATER || r.end === S.OB, go = (q) => sim.run(shoot(terrain, from, q));
+  if (!green) { let r = go(s); for (const k of [0.9, 0.8, 0.7]) { if (!wet(r)) break; s.power *= k; r = go(s); }
+    // 目の前の木や土手に当たって進めない・どうしても池に入るときは、短いクラブに持ちかえるか横へ出して、いちばん先へ進める打ち方にする
+    if (wet(r) || (d > 40 && dist(r, from) < Math.min(d, CLUB[s.club].yd * YD * s.power) * 0.3)) { let m = wet(r) ? 1e9 : dist(r, pin); const a = s.dir; for (const club of ['7i', 'sw']) for (const power of [1, 0.6]) for (const t of [0, 0.45, -0.45, 0.9, -0.9]) { const q = { ...s, club, power, dir: a + t }, e = go(q), l = dist(e, pin) + (e.end === S.SAND || e.end === S.ROUGH ? 15 : 0); if (!wet(e) && l < m) { m = l; Object.assign(s, { club, power, dir: q.dir }); } } } }
   s.power = clamp(s.power * (1 + g() * skill.pow * (green ? 0.8 : 1)), 0.02, 1); s.err = clamp(g() * skill.err * (green ? 0.45 : 1), -1, 1); return { s, b: sim.run(shoot(terrain, from, s)) };
 }
