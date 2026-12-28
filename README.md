@@ -27,6 +27,17 @@ npm start        # 家の PC をサーバーにして遊ぶ。開くアドレス
 
 このアドレスで遊んだ記録とキャラは、その端末のブラウザに保存します。家の PC とは同期しません。
 
+## Windows 版（exe）
+
+タイトル画面の「Windows版をダウンロード」から `FuwattoGOLF.exe`（約130MB）を取り、開くだけで遊べます。Node.js もネットも要りません（Windows 10 / 11、64ビット）。
+
+- ゲーム一式が 1 つのファイルに入っていて、その PC の中だけに配り、Edge（なければ Chrome）の専用の窓で開きます。窓を閉じると、少しして exe も終わります。
+- 署名をしていないので、初めは「Windows によって PC が保護されました」と出ることがあります。「詳細情報」→「実行」で開きます。
+- 記録とキャラは `%LOCALAPPDATA%\FuwattoGolf`（`save.json` と `models`）に入ります。ブラウザで遊んだ記録や、下の「家の PC」のデータとは別です。
+- 自動では新しくなりません。もう一度ダウンロードして置きかえると、記録はそのまま続きます。
+- 自分で作るときは、Go を入れて `npm run exe`（`release/` にできます）。中身は `win/`。
+- `main` に入ると `.github/workflows/windows.yml` が本物の Windows で作り、Edge で開く点検（`npm run check:exe`）に通ったものを、GitHub の Releases（`windows`）に置きます。
+
 ## 家の PC と iPhone で同じデータを使う（Tailscale）
 
 1. Windows PC に [Node.js](https://nodejs.org/ja) と [Tailscale](https://tailscale.com/download) を入れ、Tailscale にログインします。

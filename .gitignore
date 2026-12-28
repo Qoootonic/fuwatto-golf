@@ -4,3 +4,6 @@ dist
 .shots
 save-data/
 __pycache__/
+release/
+win/web/
+win/*.syso

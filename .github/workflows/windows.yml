@@ -1,0 +1,29 @@
+# 本物の Windows で exe を作り、Edge で開いて確かめる。main に入ったときだけ、ダウンロード用の置き場所（Releases の windows）を入れかえる
+name: windows
+on:
+  push: { branches: [main, 'claude/**'] }
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: "windows-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.24', cache: false }
+      - run: npm ci
+      - run: npm run exe
+      - run: npm run check:exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-check, path: release/check, if-no-files-found: ignore, retention-days: 5 }
+      - if: github.ref == 'refs/heads/main'
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: |
+          gh release view windows > /dev/null 2>&1 || gh release create windows --target "$GITHUB_SHA" --title "ふわっとGOLF Windows版" --notes "FuwattoGOLF.exe をダウンロードして開くと遊べます（Windows 10 / 11、64ビット）。main が新しくなるたびに入れかわります。"
+          gh release upload windows release/FuwattoGOLF.exe --clobber

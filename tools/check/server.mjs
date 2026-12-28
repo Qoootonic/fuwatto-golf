@@ -1,10 +1,11 @@
+// EXE=… で、Windows 用の exe と同じ中身（win/）も調べられる。
 // 同期サーバーの点検。2 台の端末が交互に書いたとき、データが食い違わないか
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 let ng = 0; const ok = (c, t) => { console.log((c ? '✓ ' : '✗ ') + t); if (!c) ng++; }, dir = await mkdtemp(join(tmpdir(), 'fuwatto-')), PORT = 8791 + (process.pid % 100), U = `http://127.0.0.1:${PORT}`;
-const start = async () => { const p = spawn(process.execPath, [new URL('../../server/server.mjs', import.meta.url).pathname], { env: { ...process.env, PORT, DATA: dir }, stdio: ['ignore', 'pipe', 'inherit'] }); await new Promise((r) => p.stdout.once('data', r)); return p; }, stop = (p) => new Promise((r) => { p.once('exit', r); p.kill(); });
+const start = async () => { const p = spawn(...(process.env.EXE ? [process.env.EXE, ['-no-window', '-port', PORT, '-data', dir]] : [process.execPath, [new URL('../../server/server.mjs', import.meta.url).pathname]]), { env: { ...process.env, PORT, DATA: dir }, stdio: ['ignore', 'pipe', 'inherit'] }); await new Promise((r) => p.stdout.once('data', r)); return p; }, stop = (p) => new Promise((r) => { p.once('exit', r); p.kill(); });
 const H = { 'Content-Type': 'application/json', 'X-Fuwatto': '1' }, sync = async (o, h = H) => { const r = await fetch(U + '/api/sync', { method: 'POST', headers: h, body: JSON.stringify(o) }); return [r.status, await r.json()]; }; let p = await start();
 try {
   const [, a] = await sync({ rev: 0, put: { 'char/x': { v: { n: 1 }, t: 100 }, 'sum/total/A': { v: { coin: 5 }, t: 100 } } }); ok(a.app === 'fuwatto-golf' && a.rev === 1, '端末Aが書く');
