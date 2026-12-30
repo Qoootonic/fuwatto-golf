@@ -17,8 +17,10 @@ jobs:
         with: { go-version: '1.24', cache: false }
       - run: npm ci
       - run: npm run exe
+        env: { BUILD: "${{ github.run_number }}" }
       - run: npm run check:exe
         env: { SHOT: '1' }
+      - run: npm run check:update
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-check, path: release/check, if-no-files-found: ignore, retention-days: 5 }
@@ -27,4 +29,6 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
         run: |
           gh release view windows > /dev/null 2>&1 || gh release create windows --target "$GITHUB_SHA" --title "ふわっとGOLF Windows版" --notes "FuwattoGOLF.exe をダウンロードして開くと遊べます（Windows 10 / 11、64ビット）。main が新しくなるたびに入れかわります。"
+          # exe が先、版の番号があと（逆だと、まだ無い版を取りに行ってしまう）
           gh release upload windows release/FuwattoGOLF.exe --clobber
+          gh release upload windows release/version.json --clobber

@@ -29,14 +29,16 @@ npm start        # 家の PC をサーバーにして遊ぶ。開くアドレス
 
 ## Windows 版（exe）
 
-タイトル画面の「Windows版をダウンロード」から `FuwattoGOLF.exe`（約130MB）を取り、開くだけで遊べます。Node.js もネットも要りません（Windows 10 / 11、64ビット）。
+タイトル画面の「Windows版をダウンロード」から `FuwattoGOLF.exe`（約150MB）を取り、開くだけで遊べます。Node.js もネットも要りません（ネットがあれば自動で新しくなります）（Windows 10 / 11、64ビット）。
 
 - ゲーム一式が 1 つのファイルに入っていて、その PC の中だけに配り、Edge（なければ Chrome）の専用の窓で開きます。窓を閉じると、少しして exe も終わります。
 - 署名をしていないので、初めは「Windows によって PC が保護されました」と出ることがあります。「詳細情報」→「実行」で開きます。
 - 記録とキャラは `%LOCALAPPDATA%\FuwattoGolf`（`save.json` と `models`）に入ります。ブラウザで遊んだ記録や、下の「家の PC」のデータとは別です。
-- 自動では新しくなりません。もう一度ダウンロードして置きかえると、記録はそのまま続きます。
+- **自動アップデート** … ネットにつながっていれば、遊んでいるうらで新しい版（約150MB）を調べて受けとり、中身を確かめてから exe を入れかえます。タイトルの「新しい版に切りかえる」を押すと数秒で、押さなくても次に開いたときから新しい版です。途中で閉じたら、次に続きから受けとります。記録はそのままです。ネットがなくても、いまの版で遊べます。
+  - 書きこめない場所（Program Files など）に置くと入れかえられません。そのときはダウンロードの案内を出します。
+  - この機能が入る前（2026年12月28日まで）の exe は、一度だけ自分でダウンロードし直します。
 - 自分で作るときは、Go を入れて `npm run exe`（`release/` にできます）。中身は `win/`。
-- `main` に入ると `.github/workflows/windows.yml` が本物の Windows で作り、Edge で開く点検（`npm run check:exe`）に通ったものを、GitHub の Releases（`windows`）に置きます。
+- `main` に入ると `.github/workflows/windows.yml` が本物の Windows で作り、Edge で開く点検（`npm run check:exe`）とアップデートの点検（`npm run check:update`）に通ったものを、GitHub の Releases（`windows`）に、版の番号（`version.json`）といっしょに置きます。番号は Actions の回数（`BUILD`）で、大きいほうが新しい版です。取って入れかえるしくみは `win/update.go`、画面は `src/game/exeup.js`。
 
 ## 家の PC と iPhone で同じデータを使う（Tailscale）
 

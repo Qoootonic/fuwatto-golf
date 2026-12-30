@@ -16,7 +16,7 @@
     "check:game": "node tools/check/physics.mjs && npm run check:tours && npm run check:clubs && npm run check:bag && npm run check:putts && npm run check:story && npm run check:extras", "check:extras": "node tools/check/extras.mjs", "check:story": "node tools/check/story.mjs", "check:putts": "node tools/check/putts.mjs", "check:clubs": "node tools/check/clubs.mjs", "check:tours": "node tools/check/tours.mjs",
     "check:server": "node tools/check/server.mjs",
     "check:chara": "node tools/check/check.mjs",
-    "check:exe": "node tools/check/exe.mjs", "check:rig": "node tools/check/rigfree.mjs", "check:acts": "node tools/check/acts.mjs", "check:bag": "node tools/check/bag.mjs", "check:camera": "node tools/check/camera.mjs"
+    "check:exe": "node tools/check/exe.mjs", "check:update": "node tools/check/update.mjs", "check:rig": "node tools/check/rigfree.mjs", "check:acts": "node tools/check/acts.mjs", "check:bag": "node tools/check/bag.mjs", "check:camera": "node tools/check/camera.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

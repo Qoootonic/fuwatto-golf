@@ -133,3 +133,4 @@ body:has(.s-items) .cad{display:none}
 .ccard b,.cgrid b{word-break:keep-all;overflow-wrap:anywhere}@media(max-width:819px){.cgrid b{letter-spacing:-.06em;font-size:11px}.sm .club.sp .cn.l5 b{font-size:10px;letter-spacing:-.06em}}
 @media(max-width:819px){.sm .club .cn{overflow:visible}.sm .club.sp .cn b{margin:0 -9px;overflow:visible}}@media(max-width:380px){.sm .club.sp .cn b{font-size:11px}.sm .club.sp .cn.l5 b{font-size:9.5px}}
 @media(max-width:380px){.cgrid b{font-size:10px}}
+.over .hdl.exe:disabled{opacity:1;background:#0b2a6699;font-weight:700;cursor:default}.hdl.exe:disabled svg{display:none}.over .hdl.exe:disabled{padding:0 14px}.over .hdl.exe[data-st=ready]{background:#ff4f86;height:44px;border-radius:22px;font-size:14px}.hdl[hidden]{display:none}

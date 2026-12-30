@@ -68,6 +68,8 @@ type app struct {
 	lines int
 	seen  bool
 	last  time.Time
+	up    *updater
+	again func() error // 新しい exe に切りかえる
 }
 
 func rid(n int) string { b := make([]byte, n); _, _ = rand.Read(b); return hex.EncodeToString(b) }
@@ -304,7 +306,11 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.mu.Lock()
 			n := a.lines
 			a.mu.Unlock()
-			reply(w, 200, map[string]any{"exe": "fuwatto-golf", "windows": n})
+			reply(w, 200, map[string]any{"exe": "fuwatto-golf", "windows": n, "build": a.up.build, "pid": os.Getpid()})
+		} else if p == "/api/update" && r.Method == "GET" {
+			reply(w, 200, a.up.info())
+		} else if p == "/api/restart" && r.Method == "POST" {
+			a.restart(w)
 		} else if id, ok := strings.CutPrefix(p, "/api/blob/"); ok && idRe.MatchString(id) {
 			a.blob(w, r, id)
 		} else {
@@ -343,6 +349,25 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
 }
 
+// 入れかえずみのとき、新しい exe に引きつぐ。書いている途中では切りかえない
+func (a *app) restart(w http.ResponseWriter) {
+	if a.up.info()["state"] != "ready" {
+		fail(w, 409, "まだ準備ができていません")
+		return
+	}
+	a.mu.Lock() // ここから先の保存は、新しい exe が受け取る（画面の側が送り直す）
+	if err := a.again(); err != nil {
+		a.mu.Unlock()
+		fail(w, 500, "切りかえられませんでした")
+		return
+	}
+	reply(w, 200, map[string]bool{"ok": true})
+	if f, ok := w.(http.Flusher); ok {
+		f.Flush()
+	}
+	time.AfterFunc(300*time.Millisecond, func() { os.Exit(0) })
+}
+
 // 同じゲームがもう動いているか
 func running(host string) bool {
 	c := http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{Proxy: nil}}
@@ -359,6 +384,8 @@ func main() {
 	quiet := flag.Bool("no-window", false, "窓を開かずに動かす（点検用）")
 	port := flag.Int("port", basePort, "番号")
 	dir := flag.String("data", "", "保存先")
+	upd := flag.String("update-url", updateURL, "新しい版の置き場所（点検用）")
+	take := flag.Bool("takeover", false, "前の exe から引きつぐ（アップデートのとき、自分で付ける）")
 	flag.Parse()
 	if *dir == "" {
 		d, err := os.UserCacheDir() // Windows では %LOCALAPPDATA%
@@ -370,6 +397,12 @@ func main() {
 	}
 	var ln net.Listener
 	var host string
+	for i := 0; *take && i < 60 && ln == nil; i++ { // 前の exe が終わるのを待って、同じ番号で始める
+		host = fmt.Sprintf("127.0.0.1:%d", *port)
+		if ln, _ = net.Listen("tcp", host); ln == nil {
+			time.Sleep(250 * time.Millisecond)
+		}
+	}
 	for i := 0; i < 10 && ln == nil; i++ {
 		host = fmt.Sprintf("127.0.0.1:%d", *port+i)
 		l, err := net.Listen("tcp", host)
@@ -390,12 +423,33 @@ func main() {
 		os.Exit(1)
 	}
 	a.host = host
+	a.up = newUpdater(*upd, *dir)
+	a.again = func() error {
+		_, n, _ := net.SplitHostPort(host)
+		d, err := filepath.Abs(*dir)
+		if err != nil {
+			return err
+		}
+		return a.up.start("-takeover", "-port", n, "-data", d, "-update-url", *upd, fmt.Sprintf("-no-window=%t", *quiet))
+	}
+	go a.up.run()
 	go func() { _ = http.Serve(ln, a) }()
 	fmt.Println(name, "http://"+host+"/", *dir)
 	if *quiet {
 		select {}
 	}
-	if err := show("http://"+host+"/", *dir); err != nil {
+	for i := 0; *take && i < 40; i++ { // 前の窓がつながり直すのを待つ。来なければ、新しく窓を開く
+		a.mu.Lock()
+		*take = !a.seen
+		a.mu.Unlock()
+		time.Sleep(500 * time.Millisecond)
+	}
+	a.mu.Lock()
+	seen := a.seen
+	a.mu.Unlock()
+	if seen {
+		// 窓はもう開いている
+	} else if err := show("http://"+host+"/", *dir); err != nil {
 		alert("ゲームの窓を開けませんでした。Microsoft Edge か Google Chrome を入れてください。")
 		os.Exit(1)
 	}
