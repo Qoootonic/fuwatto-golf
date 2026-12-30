@@ -61,4 +61,6 @@ export const RANGE = { id: 'range', name: '練習場', theme: 'mountain', holes:
 export const seq = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 export const PLANS = { h3: { name: '3ホール', note: 'さくっと', holes: [1, 2, 6] }, f9: { name: '前半9ホール', note: '1〜9番', holes: seq(1, 9) }, b9: { name: '後半9ホール', note: '10〜18番', holes: seq(10, 18) }, r18: { name: '18ホール', note: '通しで', holes: seq(1, 18) } };
 // 途中でやめても続けられる遊び方の、回るホール（パターゴルフは、コース選びの画面には出さない）
-export const PLAN_OF = { ...PLANS, putt: { name: '前半9ホール', holes: seq(1, 9) }, puttb: { name: '後半9ホール', holes: seq(10, 18) }, putt18: { name: '18ホール', holes: seq(1, 18) } };
+export const PLAN_OF = { ...PLANS, putt: { name: '前半9ホール', holes: seq(1, 9) }, puttb: { name: '後半9ホール', holes: seq(10, 18) }, putt18: { name: '18ホール', holes: seq(1, 18), parts: ['putt', 'puttb'] } };
+// 1 回のラウンドで記録になるもの（[長さ, 打数]）。parts があれば、その中の前半・後半も別々に数える
+export const tallies = (kind, scores) => { const P = PLAN_OF[kind], sum = (k) => PLAN_OF[k].holes.reduce((a, n) => a + scores[P.holes.indexOf(n)], 0); return [...(P.parts || []), kind].map((k) => [k, sum(k)]); };
